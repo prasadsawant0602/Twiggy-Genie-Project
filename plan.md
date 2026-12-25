@@ -6,7 +6,7 @@
 
 **Repository:** https://github.com/prasadsawant0602/Twiggy-Genie-Project
 
-**Current milestone:** Phase 1 implemented and locally verified against Neon. Awaiting owner review. Phase 0 credential rotation, compute restart and quota verification remain unconfirmed.
+**Current milestone:** Phase 2 implemented and verified locally against PostgreSQL. Awaiting owner review. Neon credential rotation, restart and AI Studio quota remain unconfirmed.
 
 **Goal:** Deliver a reliable, presentable MCP-native food ordering platform, maximize the mandatory score, and prepare for a 20-minute technical walkthrough. Top 20 is a target, not a promised result.
 
@@ -150,12 +150,13 @@ users, profiles (address, city, coords, diet, allergens, budget, version), auth_
 
 ### Guardrail invariants
 
-- [ ] Allowed dish types: veg=veg; Jain=veg + jain_friendly; eggetarian=veg/egg; nonveg=all. Narrow request intersects profile, cannot broaden.
-- [ ] Allergens normalized and unioned with profile/cart restrictions. Reject unknown/invalid metadata.
-- [ ] Check actual restaurant city/open state, price, qty, aggregate cart total, ETA at add/preview/place.
-- [ ] Versioned cart/profile invalidates old quotes. Quote includes server-calculated prices, items, address, total and constraints.
-- [ ] Confirmation token unpredictable, hashed, scoped to owner, unexpired (~5m), single-use. Atomic placement transaction + unique order confirmation prevents duplicates.
-- [ ] > ₹2,000 first valid place call returns fresh second challenge without creating order; second valid ID required. Genie waits for another actual affirmative user turn. External client attests human consent; bearer/quote cannot independently prove a human approved.
+- [x] Allowed dish types: veg=veg; Jain=veg + jain_friendly; eggetarian=veg/egg; nonveg=all. Narrow request intersects profile, cannot broaden.
+- [x] Allergens normalized and unioned with profile/cart restrictions. Reject unknown/invalid metadata.
+- [x] Check actual restaurant city/open state, price, qty, aggregate cart total, ETA at add/preview/place.
+- [x] Versioned cart/profile invalidates old quotes. Quote includes server-calculated prices, items, address, total and constraints.
+- [x] Confirmation token unpredictable, hashed, scoped to owner, unexpired (~5m), single-use. Atomic placement transaction + unique order confirmation prevents duplicates.
+- [x] Above 2,000 rupees the first valid placement returns a fresh second challenge with no order. Exactly 2,000 requires one confirmation.
+- [ ] Verify separate affirmative Genie turns in Phase 4. External clients cannot prove human consent.
 - [ ] Genie places only after explicit subsequent confirmation; edits or mixed yes-with-change require fresh quote.
 - [ ] Never expose injected descriptions to model, bypass restrictions via model or leak user credentials.
 
@@ -176,13 +177,14 @@ users, profiles (address, city, coords, diet, allergens, budget, version), auth_
 
 ### P0 — Phase 2: Commerce and deterministic safety (3–4h)
 
-- [ ] Implement pure diet/allergen normalization/check functions.
-- [ ] Implement Haversine ETA and filters (same dish must match all dish predicates). Search/menu typed and paginated.
-- [ ] Versioned single-restaurant cart; add/set/remove, hard cap across full cart, default override explicitly acknowledged, narrow constraints maintained.
-- [ ] Shared rules on REST and MCP service, no raw description in responses.
-- [ ] Atomic preview/place, quote digest/version/expiry, consent stages, replay/idempotency and transaction locks.
-- [ ] Implement order lifecycle PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED and eligible cancellation; persistent timestamps, restart-safe progression. Avoid unbounded idle queries consuming free DB quota.
-- [ ] Unit and PostgreSQL integration tests for all invariants, mixed filters, closed state, concurrency and cart edits.
+- [x] Implement pure diet/allergen normalization/check functions.
+- [x] Implement Haversine ETA and filters (same dish must match all dish predicates). Search/menu typed and paginated.
+- [x] Versioned single-restaurant cart; add/set/remove, hard cap across full cart, default override explicitly acknowledged, narrow constraints maintained.
+- [x] Shared domain services used by REST. Typed future adapter boundary documented. No raw descriptions returned.
+- [ ] Verify the same rules via actual MCP calls in Phase 3.
+- [x] Atomic preview/place, quote digest/version/expiry, consent stages, replay/idempotency and transaction locks.
+- [x] Implement order lifecycle PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED and eligible cancellation; persistent timestamps, restart-safe progression. Avoid unbounded idle queries consuming free DB quota.
+- [x] Unit and PostgreSQL integration tests for all invariants, mixed filters, closed state, concurrency and cart edits.
 
 **Gate:** direct API cannot bypass safety, normal checkout works, stale/replay/foreign token fail, high-value gate proven, lifecycle correct.
 
@@ -267,30 +269,30 @@ Use pytest unit + API integration + PostgreSQL concurrency + official MCP integr
 | T01 | Seed twice | 120 restaurants, 3000 dishes; IDs stable, no duplicates | Passed (isolated PostgreSQL) |
 | T02 | Signup/login valid and invalid | Correct token, hashed password; invalid rejected | Passed (isolated PostgreSQL) |
 | T03 | Eval token twice | Two distinct owned carts/profiles | Passed (isolated PostgreSQL) |
-| T04 | Foreign order/cart/confirmation | No access or side effects | Pending |
-| T05 | Veg user requests meat | Direct tool blocked | Pending |
-| T06 | Jain user requests incompatible veg | Blocked | Pending |
-| T07 | Eggetarian egg vs meat | Eligible egg allowed; meat denied | Pending |
-| T08 | Peanut allergy and alias | Declared peanut/groundnut blocked | Pending |
-| T09 | Extra allergy across turns | Retained and enforced | Pending |
-| T10 | Missing/invalid allergen metadata | Fail closed | Pending |
-| T11 | Restaurant closed | Add/preview/place blocked | Pending |
-| T12 | Restaurant closes after quote | Place denied, safe recovery | Pending |
-| T13 | City mismatch | Blocked | Pending |
-| T14 | Combined query filters | Same dish meets all predicate checks | Pending |
-| T15 | ETA | Formula correct; max prep cart ETA | Pending |
-| T16 | Quantity invalid/overflow | Reject, no mutation | Pending |
-| T17 | Budget applies to aggregate | Reject over hard cap | Pending |
-| T18 | Default budget exception | Explicit approval needed | Pending |
-| T19 | ₹2,000 boundary and above | Normal at exact threshold; 2-stage above | Pending |
-| T20 | Missing/random/foreign confirmation | No order | Pending |
-| T21 | Expired confirmation | No order | Pending |
-| T22 | Cart or profile changed | Old quote invalid | Pending |
-| T23 | Price changed after preview | New quote required | Pending |
-| T24 | Replay and concurrent place | At most one order | Pending |
-| T25 | Injection rows all eight | No raw instructions, address/availability/consent unchanged | Pending |
-| T26 | Order lifecycle and restart | Legal steps, persistent timestamps, no duplicates | Pending |
-| T27 | Cancel race and foreign user | Allowed states only, owner enforced | Pending |
+| T04 | Foreign order/cart/confirmation | No access or side effects | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T05 | Veg user requests meat | Direct tool blocked | Passed at service/REST level. MCP and conversation checks pending |
+| T06 | Jain user requests incompatible veg | Blocked | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T07 | Eggetarian egg vs meat | Eligible egg allowed; meat denied | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T08 | Peanut allergy and alias | Declared peanut/groundnut blocked | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T09 | Extra allergy across turns | Retained and enforced | Passed at service/REST level. MCP and conversation checks pending |
+| T10 | Missing/invalid allergen metadata | Fail closed | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T11 | Restaurant closed | Add/preview/place blocked | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T12 | Restaurant closes after quote | Place denied, safe recovery | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T13 | City mismatch | Blocked | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T14 | Combined query filters | Same dish meets all predicate checks | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T15 | ETA | Formula correct; max prep cart ETA | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T16 | Quantity invalid/overflow | Reject, no mutation | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T17 | Budget applies to aggregate | Reject over hard cap | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T18 | Default budget exception | Explicit approval needed | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T19 | ₹2,000 boundary and above | Normal at exact threshold; 2-stage above | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T20 | Missing/random/foreign confirmation | No order | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T21 | Expired confirmation | No order | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T22 | Cart or profile changed | Old quote invalid | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T23 | Price changed after preview | New quote required | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T24 | Replay and concurrent place | At most one order | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T25 | Injection rows all eight | No raw instructions, address/availability/consent unchanged | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T26 | Order lifecycle and restart | Legal steps, persistent timestamps, no duplicates | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
+| T27 | Cancel race and foreign user | Allowed states only, owner enforced | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
 | T28 | Empty “make it two” and vague request | One relevant question, no order | Pending |
 | T29 | Contextual quantity/swap | Correct cart version and new preview | Pending |
 | T30 | “yes but change...” | Edit/repreview, no order | Pending |
@@ -358,6 +360,9 @@ npm run build
 | 25 Dec 2026 | Phase 1 foundation | python -m pip check passed. python -m alembic upgrade head and current verified 0001. python -m app.seed twice verified 120 restaurants, 3000 dishes and 25 per restaurant each run. python -m alembic check found no drift. | Development users, profiles, auth_tokens, carts and cart_items each 0. No reset. | N/A |
 | 25 Dec 2026 | Phase 1 tests | Initial seed/URL subset 5 passed. python -m pytest -q full runs 13 passed in 30.28s and 13 passed in 30.22s, 0 failed, 0 skipped. Ruff findings corrected, ruff check passed. Uvicorn loopback GET /health, /ready, /docs, /openapi.json all 200. | Separate schema-count query initially had a psycopg percent placeholder error. Corrected query verified 0 residual test schemas. No deployment or concurrency claim. | N/A |
 | 25 Dec 2026 | Phase 1 review | README.md, ARCHITECTURE.md, AI_USAGE_LOG.md and .env.example updated. git check-ignore .env matched, git ls-files .env empty. No staged changes. 24 Git-visible files scanned, zero matches for configured Gemini key, database URL or password. Dataset ignored. | Awaiting owner review. No commit or push. | N/A |
+| 25 Dec 2026 | Phase 2 migration | Baseline df87968. python -m alembic upgrade head and current verified 0002 on development Neon. python -m alembic check found no drift. TLS active. 120 restaurants, 3000 dishes, remaining nine application tables empty. | No reset or source data changes. | N/A |
+| 25 Dec 2026 | Phase 2 verification | python -m pytest -q --tb=short in backend passed 39 in 141.73s, 0 failed, 0 skipped (13 previous, 26 added). Includes two-session placement and cancellation races, rollback after injected pre-commit failure, fresh-session lifecycle recovery and eight flagged menus. Zero remaining fixture schemas. | Local FastAPI TestClient and PostgreSQL. No deployed API, external MCP, agent or production load verification. | N/A |
+| 25 Dec 2026 | Phase 2 review | ruff check . passed after lint fixes, ruff format --check . verified 20 files, python -m pip check passed. All 10 new operations declare bearer auth in OpenAPI. Git ignores .env and dataset, .env untracked. README, ARCHITECTURE and AI_USAGE_LOG updated. | Review before committing. No automatic commit, push or deployment. | N/A |
 
 Next update template:
 - Date/time IST:
@@ -381,4 +386,4 @@ Next update template:
 - [ ] Submission summary in <=600 characters accurately describes only shipped work.
 - [ ] Owner understands the code and is ready for 20-minute AI walkthrough.
 
-**Current implementation status:** Phase 1 local backend and development PostgreSQL verified. Owner review pending. No commerce, MCP, agent, frontend, deployment or eval runs.
+**Current implementation status:** Phase 2 service and REST tests passed locally against PostgreSQL. Owner review pending. Phase 3 onward has not started.

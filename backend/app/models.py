@@ -103,3 +103,54 @@ class CartItem(Base):
     dish_id: Mapped[str] = col(ForeignKey("dishes.id"), primary_key=True, index=True)
     quantity: Mapped[int]
     __table_args__ = (Check("quantity > 0"),)
+
+
+class Confirmation(Base):
+    __tablename__ = "confirmations"
+    digest: Mapped[str] = col(String(64), primary_key=True)
+    user_id: Mapped[UUID] = col(ForeignKey("users.id"), index=True)
+    cart_id: Mapped[UUID] = col(ForeignKey("carts.id"))
+    cart_version: Mapped[int]
+    profile_version: Mapped[int]
+    quote_digest: Mapped[str] = col(String(64))
+    snapshot: Mapped[dict] = col(JSONB)
+    second: Mapped[bool]
+    expires_at: Mapped[datetime] = col(DateTime(timezone=True), index=True)
+    consumed_at: Mapped[datetime | None] = col(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = col(DateTime(timezone=True))
+    __table_args__ = (Check("cart_version > 0 AND profile_version > 0"),)
+
+
+STATUS_CHECK = "status IN ('PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED','CANCELED')"
+
+
+class Order(Base):
+    __tablename__ = "orders"
+    id: Mapped[UUID] = col(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = col(ForeignKey("users.id"), index=True)
+    confirmation_digest: Mapped[str] = col(
+        ForeignKey("confirmations.digest"), unique=True
+    )
+    snapshot: Mapped[dict] = col(JSONB)
+    total_paise: Mapped[int]
+    status: Mapped[str]
+    placed_at: Mapped[datetime] = col(DateTime(timezone=True), index=True)
+    __table_args__ = (Check(STATUS_CHECK), Check("total_paise > 0"))
+
+
+class OrderItem(Base):
+    __tablename__ = "order_items"
+    order_id: Mapped[UUID] = col(ForeignKey("orders.id"), primary_key=True)
+    dish_id: Mapped[str] = col(ForeignKey("dishes.id"), primary_key=True)
+    name: Mapped[str]
+    quantity: Mapped[int]
+    price_paise: Mapped[int]
+    __table_args__ = (Check("quantity BETWEEN 1 AND 50 AND price_paise > 0"),)
+
+
+class OrderEvent(Base):
+    __tablename__ = "order_status_events"
+    order_id: Mapped[UUID] = col(ForeignKey("orders.id"), primary_key=True)
+    status: Mapped[str] = col(primary_key=True)
+    at: Mapped[datetime] = col(DateTime(timezone=True))
+    __table_args__ = (Check(STATUS_CHECK),)

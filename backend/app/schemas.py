@@ -2,6 +2,7 @@ from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     EmailStr,
     Field,
@@ -28,7 +29,30 @@ Address = Annotated[
         strip_whitespace=True, min_length=1, max_length=300, pattern=r"^[^\x00]+$"
     ),
 ]
-Allergens = Annotated[list[Allergen], Field(max_length=7)]
+
+
+def canonical(value):
+    if not isinstance(value, str):
+        return value  # The Literal validator rejects non-string inputs.
+    key = "_".join(value.lower().replace("-", " ").split())
+    return {
+        "groundnut": "peanut",
+        "groundnuts": "peanut",
+        "peanuts": "peanut",
+        "milk": "dairy",
+        "eggs": "egg",
+        "tree_nuts": "tree_nut",
+        "treenut": "tree_nut",
+        "soya": "soy",
+        "soybean": "soy",
+        "shell_fish": "shellfish",
+        "wheat": "gluten",
+    }.get(key, key)
+
+
+Allergens = Annotated[
+    list[Annotated[Allergen, BeforeValidator(canonical)]], Field(max_length=7)
+]
 
 
 class Request(BaseModel):

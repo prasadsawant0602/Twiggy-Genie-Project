@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Phase 1 provides a FastAPI account and profile service with a PostgreSQL catalogue. Ordering, MCP, agent integration, UI and deployment are pending.
+Phase 2 provides authenticated catalogue discovery, carts and simulated ordering alongside the Phase 1 account and profile API. MCP, agent integration, UI and deployment are pending.
 
 ## Local setup
 
@@ -27,7 +27,7 @@ python -m pytest -q
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-The importer upserts catalogue data by ID and validates counts before commit. Repeating it restores source fields. It never removes users. Tests use a new PostgreSQL schema in a rolled-back transaction and need the local JSON files. Run tests from the root or backend. No Gemini calls are made by pytest.
+The importer upserts catalogue data by ID and validates counts before commit. Repeating it restores source fields. It never removes users. Existing Phase 1 databases only need the upgrade to revision `0002`. Tests require the local JSON files and a development PostgreSQL database with schema privileges. Most use a rollback-only schema. The concurrency test commits fixtures to its own random schema and drops only that schema after both sessions finish. Run tests from the root or backend. No Gemini calls are made by pytest.
 
 ## API
 
@@ -46,4 +46,43 @@ Visit [Swagger UI](http://127.0.0.1:8000/docs). GET /health checks the process. 
 Budget is optional and defaults to 500 whole rupees. Supported diets are veg, jain, eggetarian and nonveg. See Swagger for city and allergen values. An empty allergen list does not guarantee absence of cross-contact.
 
 Review [architecture](ARCHITECTURE.md), [AI assistance](AI_USAGE_LOG.md) and [milestones](plan.md) before deployment. Require HTTPS and configure abuse controls before public exposure.
+
+## Phase 2 commerce
+
+All paths below require the current user's bearer. Use JSON bodies with POST and PUT. Swagger contains the complete field definitions.
+
+| Method and path | Input | Successful result |
+| --- | --- | --- |
+| POST /api/restaurants/search | Search filters or `{}` | Matching restaurant and dish pairs, count before pagination |
+| POST /api/restaurants/{restaurant_id}/menu | Same filters or `{}` | Matches for that restaurant |
+| GET /api/cart | None | Basket or blocked cart with recovery information |
+| POST /api/cart/items | Mutation | Updated basket |
+| PUT /api/cart | Full items list and expected_version | Atomically replaced basket |
+| POST /api/orders/preview | Optional expected_version in JSON or `{}` | Quote and five-minute challenge |
+| POST /api/orders/place | confirmation_id | Receipt or second challenge |
+| GET /api/orders | offset and limit query parameters | Newest receipts first |
+| GET /api/orders/{order_id} | None | Receipt and history |
+| POST /api/orders/{order_id}/cancel | None | Canceled receipt if eligible |
+
+Search supports query, restaurant_name, dish_name, city, cuisine, diet, allergens, min_price, max_price, quantity, max_total, min_rating (restaurant), min_dish_rating, min_spice, max_spice and max_eta_minutes. Only open restaurants in the profile city are eligible. Each match satisfies all dish filters together. Pages default to 25 rows, maximum 100. ETA uses maximum preparation time plus Haversine travel time at an assumed 25 km/h, rounded up to minutes. Coordinates are profile city-centre estimates.
+
+For example, take an eligible dish_id from search and send a mutation like the following, substituting the actual ID and version.
+
+```json
+{
+  "operation": "add",
+  "dish_id": "<matched dish ID>",
+  "quantity": 1,
+  "expected_version": 1,
+  "constraints": {"diet": "veg", "allergens": ["groundnut"], "max_total": 450, "max_eta_minutes": 45}
+}
+```
+
+Use add (default), set or remove. Remove deletes the line, so omit quantity. Other quantities are integers from 1 to 50 per dish. Use PUT with `items` containing dish_id and quantity pairs for a swap, or an empty list to clear. PUT requires expected_version. Single edits and preview accept it optionally. Reload on VERSION_CONFLICT. A blocked cart returns its code, versions, constraints and line IDs so the caller can explicitly correct or clear it.
+
+Search is read-only. Pass the user's request limits again in the mutation's constraints. The cart retains the narrowest diet, combined exclusions, shortest ETA limit and lowest hard cap across edits until emptied or ordered. To relax an explicit cap, deliberately clear the cart and rebuild it with the revised request. A profile default overrun needs explicit approval via `override_default_budget: true` on the mutation. It covers at most the approved total on the current profile version. It cannot override max_total, allergens, diet or ETA. Prices and totals are rupees with no fees. Budgets are whole rupees.
+
+Review the preview before sending its confirmation_id to place. Above ₹2,000 the first call returns HIGH_VALUE_CONFIRMATION_REQUIRED with a fresh ID and creates no order. Review again and submit the second ID only after separate approval. Exactly ₹2,000 requires one approval. Keep IDs private. On edits or expiry, request a fresh preview. After a lost response, check history before trying again.
+
+Orders simulate PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED at 30-second intervals. Reads and cancellation catch up elapsed transitions. Only PLACED and ACCEPTED can become CANCELED. No payment, driver or physical delivery is involved.
 
