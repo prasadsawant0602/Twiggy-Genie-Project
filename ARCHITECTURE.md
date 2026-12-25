@@ -1,4 +1,4 @@
-# Backend architecture through Phase 2
+# Backend architecture through Phase 3
 
 FastAPI routes in backend/app/auth.py validate Pydantic requests and share a synchronous SQLAlchemy session per request. The database module resolves the project root from its own path, normalizes PostgreSQL URLs to psycopg 3 and preserves stronger TLS settings. Disabling automatic prepared statements supports transaction pooling. Alembic owns schema creation. API startup never runs migrations or imports.
 
@@ -16,9 +16,9 @@ API tests apply the migrations to a random schema with a transaction-local searc
 
 ## Shared service boundary
 
-The REST adapter in routes.py calls commerce.py and orders.py. Future MCP adapters should use a fresh session per invocation, derive owner from authenticated context, validate inputs using contracts.py and return typed results. Do not accept client ownership, amount, status, safety decisions or expiry as authority. Mutating services commit success. Close the session on every exit to roll back failed work and release locks. Late cancellation persists elapsed transitions before returning a rejection.
+The REST adapter in routes.py and MCP adapter in mcp_tools.py call commerce.py and orders.py. Both derive ownership from verified transport credentials and validate inputs using contracts.py. The server controls prices, ownership, status, eligibility and expiry. Mutating services commit success. Session closure rolls back failed work and releases locks. Late cancellation persists elapsed transitions before returning a rejection.
 
-| Planned tool | Shared service | Contract |
+| MCP tool | Shared service | Contract |
 | --- | --- | --- |
 | search_restaurants | commerce.search | Search → Results |
 | get_menu | commerce.search with restaurant_id | Search → Results |
@@ -40,4 +40,16 @@ Cart operations lock the owner profile, then its unique cart, then the owner's c
 Revision 0002 adds confirmations, orders, order_items and order_status_events. Preview stores a SHA-256 digest of a random 32-byte ID and a digest of canonical JSON covering server prices, names, quantities, address, city, ETA, versions, total and constraints. Place checks the locked owner's record and rebuilds that snapshot under current rules. PostgreSQL wall time after lock waits determines expiry. Above 200,000 paise the first ID is consumed and a distinct five-minute challenge is committed. Final consumption, unique order confirmation reference, order and line snapshots, PLACED event and cart clear commit together.
 
 Tracking, history and cancellation lock only owned orders in stable placement-time and ID order. Each elapsed 30-second stage is persisted once using its scheduled time relative to placed_at. A composite order/status key prevents repeat events. CANCELED is terminal and only reachable before PREPARING. With no idle polling, stored status may lag until the next service read. This trades background immediacy for restart recovery and lower idle database usage.
+
+## MCP transport and trust boundary
+
+FastAPI registers a literal ASGI route at /mcp. Its lifespan creates a fresh official [low-level SDK server](https://py.sdk.modelcontextprotocol.io/v1/low-level-server/) and runs StreamableHTTPSessionManager for the lifetime of the app. Version 1.30.0 handles protocol negotiation, notifications, discovery, dispatch and JSON responses. The stateless transport creates no session identity or resumable event stream. Each request can reach a different worker.
+
+MCPGateway checks for exactly one Authorization header and reuses auth.authenticate with a short-lived database session. Invalid, expired and revoked bearers receive 401. A supplied Mcp-Session-Id is rejected. Authorization, proxy authorization and cookies are removed before the SDK gets the request. The verified user UUID travels in the per-request ASGI scope read through the SDK request context. Client arguments and protocol metadata cannot set that value. Shared application state contains the transport manager and session factory, never a current user.
+
+Each tool runs synchronous SQLAlchemy work in an AnyIO worker with its own session. A registry defines the eight names, descriptions, Pydantic models and service bindings. Pydantic rejects unknown arguments and validates output unions. The adapter handles validation instead of the SDK's generic argument error formatter so submitted values stay out of error text. Responses contain structuredContent and equivalent JSON text. A rejected tool returns isError with a code. A blocked cart and a pending second approval are typed business results. There are no separate MCP tables or duplicated checkout decisions.
+
+Authentication adds a database read per HTTP request and revocation takes effect on subsequent requests. It does not cancel a transaction already in flight. Clients must support custom bearer headers. Production ingress must enforce HTTPS and preserve the expected Host. See README for origin policy, exact URL, manual Inspector instructions and smoke-test side effects.
+
+The network tests start Uvicorn on a loopback socket with both REST and MCP scoped to the same test-only PostgreSQL schema. A separate process uses the [official Python client](https://py.sdk.modelcontextprotocol.io/v1/client/) to initialize two users, check discovery and validate responses against the advertised schemas. A second transport test exercises HTTP rejection paths and log redaction. This verifies loopback interoperability only.
 

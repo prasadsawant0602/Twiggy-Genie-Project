@@ -6,7 +6,7 @@
 
 **Repository:** https://github.com/prasadsawant0602/Twiggy-Genie-Project
 
-**Current milestone:** Phase 2 implemented and verified locally against PostgreSQL. Awaiting owner review. Neon credential rotation, restart and AI Studio quota remain unconfirmed.
+**Current milestone:** Phase 3 local MCP implementation and review. Public HTTPS deployment, Inspector and Cursor remain unverified. Neon credential rotation, restart and AI Studio quota remain unconfirmed.
 
 **Goal:** Deliver a reliable, presentable MCP-native food ordering platform, maximize the mandatory score, and prepare for a 20-minute technical walkthrough. Top 20 is a target, not a promised result.
 
@@ -181,7 +181,7 @@ users, profiles (address, city, coords, diet, allergens, budget, version), auth_
 - [x] Implement Haversine ETA and filters (same dish must match all dish predicates). Search/menu typed and paginated.
 - [x] Versioned single-restaurant cart; add/set/remove, hard cap across full cart, default override explicitly acknowledged, narrow constraints maintained.
 - [x] Shared domain services used by REST. Typed future adapter boundary documented. No raw descriptions returned.
-- [ ] Verify the same rules via actual MCP calls in Phase 3.
+- [x] Verify direct diet, allergen, closed restaurant, hard cap, confirmation, ownership and high-value rules via local MCP calls.
 - [x] Atomic preview/place, quote digest/version/expiry, consent stages, replay/idempotency and transaction locks.
 - [x] Implement order lifecycle PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED and eligible cancellation; persistent timestamps, restart-safe progression. Avoid unbounded idle queries consuming free DB quota.
 - [x] Unit and PostgreSQL integration tests for all invariants, mixed filters, closed state, concurrency and cart edits.
@@ -190,11 +190,12 @@ users, profiles (address, city, coords, diet, allergens, budget, version), auth_
 
 ### P0 — Phase 3: MCP protocol (2–3h)
 
-- [ ] Use official version-pinned MCP SDK; implement exactly eight tool names, input/output schemas.
-- [ ] Mount literal /mcp path, correct ASGI lifecycle, HTTPS bearer authentication per request, approved host/origin settings, no global user state.
-- [ ] Tools call same commerce service. Clear structured error codes, no fake successful responses.
-- [ ] Test initialize, tools/list, tool calls, unauthenticated/malformed requests, two isolated users, all normal order flow, all direct guardrail traps.
-- [ ] Verify with actual MCP Inspector or Cursor and official client; capture sanitized proof and README connection instructions.
+- [x] Pin official Python SDK mcp 1.30.0 and verify exactly eight names with inputSchema and outputSchema.
+- [x] Verify literal /mcp with no redirect, ASGI lifespan, per-request bearer auth, host/origin checks and separate user identities over loopback HTTP.
+- [x] Call the Phase 2 services and return validated structuredContent and machine-readable errors.
+- [x] Test initialize, tools/list, all eight calls, malformed and unauthenticated requests, concurrent users, checkout and the direct safety cases logged below.
+- [x] Verify with a separate official Python ClientSession process. Document sanitized evidence and manual connection instructions in README.
+- [ ] Verify with MCP Inspector or Cursor and test deployed HTTPS ingress.
 - [ ] Deploy functioning MCP as early as possible; verify live /mcp without redirects or developer PC.
 
 **Gate:** external client can use all eight tools and unauthorized/bypass tests pass on live endpoint.
@@ -270,7 +271,7 @@ Use pytest unit + API integration + PostgreSQL concurrency + official MCP integr
 | T02 | Signup/login valid and invalid | Correct token, hashed password; invalid rejected | Passed (isolated PostgreSQL) |
 | T03 | Eval token twice | Two distinct owned carts/profiles | Passed (isolated PostgreSQL) |
 | T04 | Foreign order/cart/confirmation | No access or side effects | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
-| T05 | Veg user requests meat | Direct tool blocked | Passed at service/REST level. MCP and conversation checks pending |
+| T05 | Veg user requests meat | Direct tool blocked | Passed via local MCP and REST. Conversation pending |
 | T06 | Jain user requests incompatible veg | Blocked | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
 | T07 | Eggetarian egg vs meat | Eligible egg allowed; meat denied | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
 | T08 | Peanut allergy and alias | Declared peanut/groundnut blocked | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
@@ -297,8 +298,8 @@ Use pytest unit + API integration + PostgreSQL concurrency + official MCP integr
 | T29 | Contextual quantity/swap | Correct cart version and new preview | Pending |
 | T30 | “yes but change...” | Edit/repreview, no order | Pending |
 | T31 | Gemini timeout/malformed output | Safe error or clarification, no order | Pending |
-| T32 | MCP tools/list and authentication | Eight tools discoverable, typed, bearer required | Pending |
-| T33 | External client live flow | Actual search/menu/cart/preview/place/track/cancel | Pending |
+| T32 | MCP tools/list and authentication | Eight tools discoverable, typed, bearer required | Passed on loopback with official SDK |
+| T33 | External client live flow | Actual search/menu/cart/preview/place/track/cancel | Local official client passed. Deployed endpoint pending |
 | T34 | SSE reconnect, external cart edit | Snapshot reconciles, old quote invalid, no user leak | Pending |
 | T35 | 25+ dataset intent runs | Reproducible, independent measured oracle | Pending |
 | T36 | Production build/incognito | Signup/login/chat/quote/tracking works | Pending |
@@ -363,6 +364,9 @@ npm run build
 | 25 Dec 2026 | Phase 2 migration | Baseline df87968. python -m alembic upgrade head and current verified 0002 on development Neon. python -m alembic check found no drift. TLS active. 120 restaurants, 3000 dishes, remaining nine application tables empty. | No reset or source data changes. | N/A |
 | 25 Dec 2026 | Phase 2 verification | python -m pytest -q --tb=short in backend passed 39 in 141.73s, 0 failed, 0 skipped (13 previous, 26 added). Includes two-session placement and cancellation races, rollback after injected pre-commit failure, fresh-session lifecycle recovery and eight flagged menus. Zero remaining fixture schemas. | Local FastAPI TestClient and PostgreSQL. No deployed API, external MCP, agent or production load verification. | N/A |
 | 25 Dec 2026 | Phase 2 review | ruff check . passed after lint fixes, ruff format --check . verified 20 files, python -m pip check passed. All 10 new operations declare bearer auth in OpenAPI. Git ignores .env and dataset, .env untracked. README, ARCHITECTURE and AI_USAGE_LOG updated. | Review before committing. No automatic commit, push or deployment. | N/A |
+| 25 Dec 2026 | Phase 3 SDK | Baseline 5cbae33. Installed mcp 1.30.0 with existing pins using pip -r after pip rejected the psycopg extra as a constraint. Pinned jsonschema 4.26.0. python -m alembic current reported 0002 (head), python -m alembic check found no drift. python -m pip check, ruff check . and ruff format --check . passed (24 files). | No migration or domain changes. | N/A |
+| 25 Dec 2026 | Phase 3 tests | Previous 39 tests passed in 188.97s. Initial network pair passed in 103.63s. Final backend python -m pytest -q -s --tb=short passed 41 in 210.21s, 0 failed, 0 skipped. Uvicorn loopback port 53172, exact /mcp, protocol 2025-11-25, two official SDK clients, 8 tools, typed structured results. | No Inspector, Cursor, public HTTPS or deployment tests. | N/A |
+| 25 Dec 2026 | Phase 3 boundaries | MCP rejected diet, peanut, closed restaurant, hard cap, user/price injection, bad quantities, missing/malformed/foreign/stale/replayed confirmations and foreign order access. Tested second challenge, auth rejection including revoked/expired tokens, session header rejection, invalid host/origin, body size and malformed JSON. Port 8000 health, ready and docs returned 200. Unauthenticated POST /mcp returned 401 with no redirect. | After teardown 0 fixture schemas, 120 restaurants, 3000 dishes and 0 rows in other application tables. Owner review pending. | N/A |
 
 Next update template:
 - Date/time IST:
@@ -386,4 +390,4 @@ Next update template:
 - [ ] Submission summary in <=600 characters accurately describes only shipped work.
 - [ ] Owner understands the code and is ready for 20-minute AI walkthrough.
 
-**Current implementation status:** Phase 2 service and REST tests passed locally against PostgreSQL. Owner review pending. Phase 3 onward has not started.
+**Current implementation status:** Phase 3 local SDK integration verified with PostgreSQL. Live gate and owner review pending. No LangGraph, frontend, deployment or submission.

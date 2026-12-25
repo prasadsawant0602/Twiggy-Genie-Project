@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Phase 2 provides authenticated catalogue discovery, carts and simulated ordering alongside the Phase 1 account and profile API. MCP, agent integration, UI and deployment are pending.
+Phase 3 exposes eight authenticated MCP tools alongside the REST account, catalogue and simulated ordering API. Agent integration, UI and deployment are pending.
 
 ## Local setup
 
@@ -85,4 +85,83 @@ Search is read-only. Pass the user's request limits again in the mutation's cons
 Review the preview before sending its confirmation_id to place. Above ₹2,000 the first call returns HIGH_VALUE_CONFIRMATION_REQUIRED with a fresh ID and creates no order. Review again and submit the second ID only after separate approval. Exactly ₹2,000 requires one approval. Keep IDs private. On edits or expiry, request a fresh preview. After a lost response, check history before trying again.
 
 Orders simulate PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED at 30-second intervals. Reads and cancellation catch up elapsed transitions. Only PLACED and ACCEPTED can become CANCELED. No payment, driver or physical delivery is involved.
+
+## Phase 3 MCP
+
+Run the setup above with the updated requirements. The exact local endpoint is `http://127.0.0.1:8000/mcp`. Use Streamable HTTP with JSON responses. The [official Python SDK](https://py.sdk.modelcontextprotocol.io/v1/) is pinned to [mcp 1.30.0](https://pypi.org/project/mcp/1.30.0/). This ASGI route is separate from Swagger. No schema upgrade beyond 0002 is required.
+
+### Repeat the network checks
+
+From backend with the virtual environment active, run the isolated test first.
+
+```powershell
+python -m pytest -q -s tests/test_mcp.py
+```
+
+It starts Uvicorn on an available loopback port. It migrates private PostgreSQL schemas, imports the authorized dataset for checkout and launches mcp_smoke.py in a separate process. The fixture removes only its own schemas. Two official ClientSession clients obtain fresh credentials over HTTP. They initialize, list tools, validate schemas and structured results, try safety violations and exercise both checkout paths. Logs omit bearer and confirmation values.
+
+Local evidence from 25 Dec 2026 follows. The test port was ephemeral. The combined pytest run passed all 41 tests in 210.21 seconds. No public endpoint was exercised.
+
+```text
+Streamable HTTP http://127.0.0.1:53172/mcp
+Initialized 2025-11-25 tools/list add_to_cart, cancel_order, get_menu, place_order, preview_order, search_restaurants, track_order, view_cart
+PASS direct safety and malformed arguments
+PASS stale, foreign, replay, concurrent isolation, placement, tracking and cancel
+PASS high-value second challenge and structured results
+```
+
+To explicitly test a running local instance, use `python mcp_smoke.py --port 8000` in another terminal. **This standalone command creates two eval accounts and two simulated orders in that instance's database.** It revokes its bearers on success. Prefer the isolated test for routine verification.
+
+### Connect MCP Inspector manually
+
+These [Inspector steps](https://modelcontextprotocol.io/docs/tools/inspector) are for manual verification. The automated client tests do not establish Inspector or Cursor compatibility.
+
+1. Start Uvicorn as above. In a separate PowerShell terminal, obtain a fresh eval credential without printing it. Use a private machine with clipboard history and sync disabled.
+
+   ```powershell
+   $base = 'http://127.0.0.1:8000'
+   $body = '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":5000}'
+   $evalUser = Invoke-RestMethod -Method Post -Uri "$base/api/eval/token" -ContentType 'application/json' -Body $body
+   Set-Clipboard -Value ("Bearer " + $evalUser.token)
+   ```
+
+2. Start `npx @modelcontextprotocol/inspector` in another terminal. Use the private local URL it provides. Keep the Inspector proxy credential separate from the API bearer.
+3. Select Streamable HTTP, use the Inspector proxy and enter `http://127.0.0.1:8000/mcp` without a trailing slash. Set custom header `Authorization` to the copied value, including the Bearer prefix exactly once. Clear the clipboard with `Set-Clipboard -Value ''`. Never paste a bearer into tool arguments.
+4. Connect, list tools and check for the eight names below. Test with a fresh cart and use the actual returned versions and IDs. Confirmation IDs should stay private too.
+5. Disconnect, remove the header and revoke the eval credential in the original PowerShell terminal.
+
+   ```powershell
+   Invoke-RestMethod -Method Post -Uri "$base/api/auth/logout" -Headers @{Authorization=("Bearer " + $evalUser.token)}
+   Remove-Variable evalUser
+   ```
+
+### Tool examples
+
+The examples show selected result fields for a fresh Bengaluru profile with the supplied v1 catalogue. Angle brackets denote values obtained from the preceding result. Use the full `inputSchema` and `outputSchema` from `tools/list` for validation.
+
+| Tool | Example arguments | Example structured result fields |
+| --- | --- | --- |
+| search_restaurants | `{"city":"Bengaluru","limit":3}` | `{"matches":[{"restaurant_id":"R001","dish_id":"D0001","price":343}]}` |
+| get_menu | `{"restaurant_id":"R001","max_price":400}` | `{"matches":[{"dish_id":"D0001","price":343}]}` |
+| add_to_cart | `{"dish_id":"D0001","quantity":1,"expected_version":1,"constraints":{"max_total":450}}` | `{"cart_version":2,"total":343}` |
+| view_cart | `{}` | `{"cart_version":2,"items":[{"dish_id":"D0001","quantity":1}]}` |
+| preview_order | `{"expected_version":2}` | `{"code":"CONFIRMATION_REQUIRED","confirmation_id":"<first>","quote":{"total":343}}` |
+| place_order | `{"confirmation_id":"<first>"}` | `{"order_id":"<uuid>","status":"PLACED"}` |
+| track_order | `{"order_id":"<uuid>"}` | `{"status":"PLACED","history":[{"status":"PLACED"}]}` |
+| cancel_order | `{"order_id":"<uuid>"}` | `{"status":"CANCELED"}` if still eligible |
+
+Search and menu accept the REST filters above. For quantity edits use `operation` set to `set` or `remove`. Atomic replacement remains available via REST PUT /api/cart. Domain rejections set `isError` and include a stable code in `structuredContent`, for example `{"code":"DIET_VIOLATION"}`. The text block carries the same JSON. Check the code before treating any result as an order. A HIGH_VALUE_CONFIRMATION_REQUIRED result contains a new top-level confirmation_id and no order_id. Each placement call attests to separate approval. The server cannot verify a person's actual consent.
+
+### Transport configuration
+
+The service validates one opaque Authorization bearer on every request, including initialization and listing. There is no OAuth discovery or persistent MCP session. Clients must support custom headers and must omit Mcp-Session-Id. The body limit is 64 KiB. SDK host and origin validation is enabled. Defaults accept loopback hosts with ports and the two HTTP Inspector origins on localhost or 127.0.0.1 at port 6274. Clients without an Origin header are supported.
+
+Before deployment set these comma-separated **process environment variables** before startup. Replace the examples with exact trusted values.
+
+```powershell
+$env:MCP_ALLOWED_HOSTS = 'api.example.org'
+$env:MCP_ALLOWED_ORIGINS = 'https://app.example.org'
+```
+
+Use HTTPS, preserve the public Host and Authorization headers through the trusted proxy, and disable sensitive body/header tracing. Apply rate limits before exposing eval signup. An origin allowlist does not enable browser CORS. Public HTTPS, proxy behavior and external Inspector compatibility still require live verification.
 

@@ -5,11 +5,13 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from .auth import DB, router
+from .mcp_transport import MCPGateway, lifespan
 from .models import Dish, Restaurant
 from .routes import router as commerce_router
 from .rules import Rejected
 
-app = FastAPI(title="Twiggy Genie", version="0.2.0")
+app = FastAPI(title="Twiggy Genie", version="0.3.0", lifespan=lifespan)
+app.router.add_route("/mcp", MCPGateway(), name="mcp")
 app.include_router(router)
 app.include_router(commerce_router)
 
