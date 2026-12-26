@@ -1,4 +1,4 @@
-# Backend architecture through Phase 3
+# Backend architecture through Phase 4
 
 FastAPI routes in backend/app/auth.py validate Pydantic requests and share a synchronous SQLAlchemy session per request. The database module resolves the project root from its own path, normalizes PostgreSQL URLs to psycopg 3 and preserves stronger TLS settings. Disabling automatic prepared statements supports transaction pooling. Alembic owns schema creation. API startup never runs migrations or imports.
 
@@ -22,20 +22,20 @@ The REST adapter in routes.py and MCP adapter in mcp_tools.py call commerce.py a
 | --- | --- | --- |
 | search_restaurants | commerce.search | Search → Results |
 | get_menu | commerce.search with restaurant_id | Search → Results |
-| add_to_cart | commerce.edit_cart | Mutation → Basket |
+| add_to_cart | commerce.edit_cart | Mutation or CartRevision → Basket |
 | view_cart | commerce.view_cart | No input → Basket or BlockedCart |
 | preview_order | orders.preview_order | Version → Challenge |
 | place_order | orders.place_order | Place → Receipt or Challenge |
 | track_order | orders.orders with order_id | UUID → first Receipt |
 | cancel_order | orders.orders with order_id and cancel=True | UUID → first Receipt |
 
-Replacement provides atomic full-cart editing over REST. Domain errors use Rejected.code and HTTP status. Examples include DIET_VIOLATION, ALLERGEN_VIOLATION, CITY_MISMATCH, RESTAURANT_CLOSED, ETA_EXCEEDED, BUDGET_EXCEEDED, DEFAULT_BUDGET_OVERRIDE_REQUIRED, VERSION_CONFLICT, CONFIRMATION_INVALID, CONFIRMATION_STALE, CONFIRMATION_EXPIRED, CONFIRMATION_REVOKED and CONFIRMATION_USED. A second challenge is a successful response requiring further input. A bearer and confirmation ID cannot independently prove human consent. A future Genie must wait for separate affirmative user turns.
+Replacement provides atomic full-cart editing over REST. Domain errors use Rejected.code and HTTP status. Examples include DIET_VIOLATION, ALLERGEN_VIOLATION, CITY_MISMATCH, RESTAURANT_CLOSED, ETA_EXCEEDED, BUDGET_EXCEEDED, DEFAULT_BUDGET_OVERRIDE_REQUIRED, VERSION_CONFLICT, CONFIRMATION_INVALID, CONFIRMATION_STALE, CONFIRMATION_EXPIRED, CONFIRMATION_REVOKED and CONFIRMATION_USED. A second challenge is a successful response requiring further input. A bearer and confirmation ID cannot independently prove human consent. Genie waits for separate affirmative user turns.
 
 ## Decisions and transactions
 
 The pure rules module intersects diets in increasing order of permissiveness (Jain, veg, eggetarian, nonveg). Jain additionally requires the catalogue flag. Known aliases such as groundnut and peanut normalize before union. Unknown metadata blocks the dish. Discovery evaluates each restaurant–dish join row before pagination. Haversine distance uses a 6,371 km Earth radius and the profile city centre. ETA in minutes equals maximum prep plus ceil(distance_km × 60 / 25). Speed is an assumption. The dataset's is_open flag is authoritative.
 
-Cart operations lock the owner profile, then its unique cart, then the owner's confirmation when placing. The cart lock serializes all line edits. Catalogue reads for validation take shared locks on restaurants and then dishes in ID order, rechecking membership. The service validates the entire proposed result before replacing lines and incrementing the version. Explicit limits only tighten while items remain. Profile or cart version changes invalidate outstanding quotes. Only an explicit default budget override can authorize exceeding the profile preference, capped by its approved amount and profile version.
+Cart operations lock the owner profile, then its unique cart, then the owner's confirmation when placing. The cart lock serializes all line edits. Catalogue reads for validation take shared locks on restaurants and then dishes in ID order, rechecking membership. The service validates the entire proposed result before replacing lines and incrementing the version. Ordinary edits can only tighten explicit limits. A versioned CartRevision with the correct previous cap and a new cap can explicitly amend the budget. Profile or cart version changes invalidate outstanding quotes. Only an explicit default budget override can authorize exceeding the profile preference, capped by its approved amount and profile version.
 
 Revision 0002 adds confirmations, orders, order_items and order_status_events. Preview stores a SHA-256 digest of a random 32-byte ID and a digest of canonical JSON covering server prices, names, quantities, address, city, ETA, versions, total and constraints. Place checks the locked owner's record and rebuilds that snapshot under current rules. PostgreSQL wall time after lock waits determines expiry. Above 200,000 paise the first ID is consumed and a distinct five-minute challenge is committed. Final consumption, unique order confirmation reference, order and line snapshots, PLACED event and cart clear commit together.
 
@@ -53,3 +53,64 @@ Authentication adds a database read per HTTP request and revocation takes effect
 
 The network tests start Uvicorn on a loopback socket with both REST and MCP scoped to the same test-only PostgreSQL schema. A separate process uses the [official Python client](https://py.sdk.modelcontextprotocol.io/v1/client/) to initialize two users, check discovery and validate responses against the advertised schemas. A second transport test exercises HTTP rejection paths and log redaction. This verifies loopback interoperability only.
 
+
+
+## Phase 4 conversation boundary
+
+```mermaid
+flowchart TD
+  Auth[FastAPI bearer and owner] --> Reserve[Reserve client message ID]
+  Reserve --> Load[Open MCP ClientSession and view_cart]
+  Load --> Decide{Deterministic routing}
+  Decide -->|decline or unclear approval| Stop[Persist events and end turn]
+  Decide -->|approved current quote| Place[place_order]
+  Decide -->|track or cancel| Status[Owned order tool]
+  Decide -->|interpret| Intent[Local edit parser or Gemini structured intent]
+  Intent --> Plan{Validate and merge constraints}
+  Plan -->|ambiguous| Ask[Ask one question]
+  Plan -->|discovery| Search[search_restaurants and stable ranking]
+  Search -->|show choices| Stop
+  Search -->|specific selection| Menu[Verify get_menu]
+  Menu --> Edit[Versioned add_to_cart]
+  Plan -->|quantity or removal| Edit
+  Decide -->|approved budget edit| Edit
+  Decide -->|review| Preview[preview_order]
+  Edit --> Preview
+  Preview --> Wait[Store sealed pending approval]
+  Place -->|second challenge| Wait
+  Place -->|order| Stop
+  Wait --> Stop
+  Status --> Stop
+  Ask --> Stop
+  Search -->|no match| Recovery[One refresh or alternative search]
+  Edit -->|conflict| Recovery
+  Place -->|stale| Recovery
+  Recovery --> Stop
+```
+
+### State and persistence
+
+Revision 0003 adds conversations and chat_turns. The graph runs once per HTTP turn. The typed Turn contains the authenticated owner, conversation UUID, current message, structured intent, current cart, selected candidate, proposed edit, tool count, recovery count and outcome. Memory retains hard limits, up to five ranked candidates with original IDs, search filters, version pair, last order UUID, pending challenge and stage. PostgreSQL stores application state between runs. It does not checkpoint the bearer, HTTP client, raw model output or intermediate reasoning.
+
+The chat endpoint locks the owned conversation and reserves a unique (user_id, client_message_id) before external work. It clears the previous stored pending approval and commits a 150-second busy lease. No conversation transaction spans Gemini or MCP awaits. The final transaction saves redacted event history and state before emitting completion. The lease protects a 120-second execution bound. A disconnected or failed worker can leave an interrupted turn until the next request after lease expiry. Reconcile cart and orders then. The chat reservation and remote commerce commit are separate transactions, so interruption can lose the final chat acknowledgement. Never replay a write to guess its outcome.
+
+Pending confirmation IDs and pending budget changes are sealed using Fernet and a key derived through HKDF-SHA256 from the production server key plus the current high-entropy bearer with the conversation UUID as salt and owner UUID in the context. A different bearer cannot resume that approval, even for the same owner. The commerce server continues to store only the hashed confirmation ID. Conversation history and emitted tool results omit the confirmation ID, bearer and address. Chat messages are stored after pattern redaction. Only the current redacted text is sent for structured extraction. LangSmith tracing is disabled around graph execution.
+
+### Decisions and limits
+
+The graph checks the fresh MCP cart and the profile and cart versions before accepting a pending approval. Only exact stand-alone affirmative turns reach the place node, which checks the route again. The Gemini intent schema has no placement or confirmation action. A decline clears pending state. An edit or a new request replaces the pending context. Each high-value challenge ends the turn. Stale, unavailable or expired approvals cannot cause an automatic substitution. The commerce transaction repeats ownership, expiry, price and eligibility checks under lock.
+
+Each tool invocation goes over loopback Streamable HTTP with the current request bearer. The destination is fixed to 127.0.0.1 and a validated server-configured port. Environment proxies and redirects are disabled. Production must run the API and MCP together and allow that loopback Host. One structured Gemini extraction is permitted per turn with a single provider attempt, an 18-second provider timeout and 22-second outer limit. A turn permits nine tools, 25 seconds per invocation and one recovery attempt. Tools use the existing checkout and status services. No model output can select a transport, price, approval ID or user.
+
+Discovery ranks up to 100 eligible rows, preferring exact dish names, then restaurant and dish ratings, lower ETA, lower price and stable IDs. Mild maps to spice 0?2, spicy to 4?5 and lower spice to strictly below the current line. The graph verifies a selected row against the current menu. Unavailable exact names can yield explicitly labeled alternatives. No automatic alternative order is placed. This search covers a bounded candidate set. Quantity edits target a unique line. Swaps replace the entire basket once through add_to_cart with expected_version. A user-approved budget revision must match the old cap when one exists. Ordinary quantity or substitution edits cannot relax the hard cap. Profile diet, allergies and ETA are still enforced by commerce.
+
+Event-level streaming uses LangGraph custom events and FastAPI StreamingResponse. Durations measure actual client-side waits. Token counts come from provider usage metadata. Cost remains null without verified pricing. There is no token-by-token generation, background delivery or client-side authorization logic.
+
+
+## Render runtime boundary
+
+The native web service binds to 0.0.0.0 on PORT. Internal Genie calls are always HTTP to 127.0.0.1 on that same validated port and the fixed /mcp path. Request data, DNS, redirects, environment proxies and forwarded headers do not choose the destination. An explicit production host list replaces the Render hostname default, and the application always adds the exact loopback host. Origin validation remains enabled.
+
+Production requires a persistent independent GENIE_ENCRYPTION_KEY in the process environment. Key material stays out of database rows, prompts and logs. Local development without a server key retains the earlier bearer-based derivation. An incompatible key or bearer discards the pending approval on resume. Conversation and commerce ownership checks still apply.
+
+The PublicLimits ASGI middleware bounds recent POST requests by route and socket peer using a monotonic clock and a capped deque per route. It runs before body validation or authentication. The SDK body limiter bounds the buffered body on those routes. Counters are process-local, reset on restart and do not poll Neon. Liveness is independent of database availability. Readiness deliberately queries the seeded catalogue only when requested.

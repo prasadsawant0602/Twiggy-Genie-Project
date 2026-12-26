@@ -96,6 +96,13 @@ class Item(Line):
     price: float
 
 
+class CartRevision(Replacement):
+    approved_previous_max_total: Budget | None = Field(
+        None,
+        description="Only after explicit user approval to replace this exact hard cap with constraints.max_total.",
+    )
+
+
 class BlockedCart(Request):
     code: str
     cart_version: int

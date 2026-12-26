@@ -143,8 +143,13 @@ def basket(snapshot):
     )
 
 
-def quote(db, p, cart, lines, request=None, override=False):
-    limits = merge(unpack(cart.constraints), request or Limits())
+def quote(db, p, cart, lines, request=None, override=False, previous_cap=None):
+    prior = unpack(cart.constraints)
+    if previous_cap is not None:
+        if previous_cap != prior.max_total or not request or not request.max_total:
+            raise Rejected("VERSION_CONFLICT")
+        prior.max_total = request.max_total
+    limits = merge(prior, request or Limits())
     diet, blocked = restrictions(p, limits)
     snapshot = {
         "cart_version": cart.version,
@@ -265,7 +270,15 @@ def edit_cart(db, owner, edit: Mutation | Replacement):
             lines[key] = edit.quantity
         else:
             lines[key] = lines.get(key, 0) + edit.quantity
-    snapshot = quote(db, p, cart, lines, edit.constraints, edit.override_default_budget)
+    snapshot = quote(
+        db,
+        p,
+        cart,
+        lines,
+        edit.constraints,
+        edit.override_default_budget,
+        getattr(edit, "approved_previous_max_total", None),
+    )
     write_cart(db, cart, lines, snapshot["constraints"])
     snapshot["cart_version"] = cart.version
     result = basket(snapshot)

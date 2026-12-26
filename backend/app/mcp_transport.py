@@ -1,13 +1,11 @@
 """Exact ASGI route for the official SDK's Streamable HTTP transport."""
 
-import os
 from contextlib import asynccontextmanager
 
 from anyio import to_thread
 from fastapi import HTTPException
 from fastapi.security import HTTPBearer
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
-from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 from starlette.requests import Request
@@ -16,19 +14,7 @@ from starlette.responses import JSONResponse
 from .auth import authenticate
 from .db import engine
 from .mcp_tools import build_server
-
-
-def settings():
-    def values(name, default):
-        return [v.strip() for v in os.getenv(name, default).split(",") if v.strip()]
-
-    return TransportSecuritySettings(
-        enable_dns_rebinding_protection=True,
-        allowed_hosts=values("MCP_ALLOWED_HOSTS", "127.0.0.1:*,localhost:*"),
-        allowed_origins=values(
-            "MCP_ALLOWED_ORIGINS", "http://localhost:6274,http://127.0.0.1:6274"
-        ),
-    )
+from .runtime import settings
 
 
 @asynccontextmanager

@@ -8,13 +8,14 @@ from uuid import UUID
 from anyio import to_thread
 from mcp import types
 from mcp.server.lowlevel import Server
-from pydantic import Field, TypeAdapter, ValidationError
+from pydantic import Field, RootModel, TypeAdapter, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from . import commerce, orders
 from .contracts import (
     Basket,
     BlockedCart,
+    CartRevision,
     Challenge,
     Mutation,
     Place,
@@ -25,6 +26,21 @@ from .contracts import (
 )
 from .rules import Rejected
 from .schemas import Request
+
+
+class CartInput(RootModel[Mutation | CartRevision]):
+    @classmethod
+    def model_json_schema(cls, **kwargs):
+        schema = super().model_json_schema(**kwargs)
+        schema["type"] = "object"
+        schema["properties"] = {
+            **schema["$defs"]["Mutation"]["properties"],
+            **schema["$defs"]["CartRevision"]["properties"],
+        }
+        schema["properties"]["expected_version"] = schema["$defs"]["Mutation"][
+            "properties"
+        ]["expected_version"]
+        return schema
 
 
 class Menu(Search):
@@ -77,10 +93,10 @@ TOOLS = {
         lambda db, user, x: commerce.search(db, user, x, x.restaurant_id),
     ),
     "add_to_cart": Operation(
-        "Add, set or remove a dish by dish_id. Supply constraints and expected_version. Only override the default budget after explicit approval.",
-        Mutation,
+        "Add, set or remove by dish_id, or replace atomically with items and expected_version. Budget exceptions need explicit approval.",
+        CartInput,
         TypeAdapter(Basket | Failure),
-        commerce.edit_cart,
+        lambda db, user, x: commerce.edit_cart(db, user, x.root),
     ),
     "view_cart": Operation(
         "Read your basket, total in rupees, ETA and versions, or a blocked cart with recovery details.",

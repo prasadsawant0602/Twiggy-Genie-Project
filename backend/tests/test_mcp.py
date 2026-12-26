@@ -1,55 +1,16 @@
 """Real loopback HTTP with committed data only in the isolated fixture."""
 
-import socket
 import subprocess
 import sys
-import threading
-import time
 from datetime import UTC, datetime, timedelta
 
 import httpx
-import pytest
-import uvicorn
 from sqlalchemy import select
 
 from app.auth import digest
-from app.db import ROOT, session
-from app.main import app
+from app.db import ROOT
 from app.models import AuthToken, Order
 from app.seed import load_catalogue, seed
-
-
-@pytest.fixture
-def live(isolated, monkeypatch):
-    def scoped():
-        with isolated() as db:
-            yield db
-
-    monkeypatch.setattr(app.state, "mcp_sessions", isolated, raising=False)
-    monkeypatch.setitem(app.dependency_overrides, session, scoped)
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-        monkeypatch.setenv("MCP_ALLOWED_HOSTS", f"127.0.0.1:{port}")
-        monkeypatch.setenv("MCP_ALLOWED_ORIGINS", "http://localhost:6274")
-        server = uvicorn.Server(
-            uvicorn.Config(app, log_level="error", access_log=False)
-        )
-        thread = threading.Thread(
-            target=server.run, kwargs={"sockets": [sock]}, daemon=True
-        )
-        thread.start()
-        try:
-            for _ in range(200):
-                if server.started:
-                    break
-                time.sleep(0.05)
-            assert server.started
-            yield port
-        finally:
-            server.should_exit = True
-            thread.join(timeout=10)
-            assert not thread.is_alive()
 
 
 def test_official_client(live, isolated):

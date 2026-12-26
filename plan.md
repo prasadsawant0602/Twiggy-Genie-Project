@@ -1,12 +1,12 @@
 # Twiggy Genie — Implementation Plan & Quality Tracker
 
-**Owner:** Prasad Sawant | **Competition:** AccioMatrix AI Engineer Build, Round 2 | **Updated:** 25 Dec 2026 (IST)
+**Owner:** Prasad Sawant | **Competition:** AccioMatrix AI Engineer Build, Round 2 | **Updated:** 26 Dec 2026 (IST)
 
 **Deadline:** 27 Dec 2026, 11:59 PM IST. Target submission by 9 PM IST. Live link must stay accessible through 31 Jan 2027. Solo project; AI assistance is allowed, but the owner must understand and review all shipped code.
 
 **Repository:** https://github.com/prasadsawant0602/Twiggy-Genie-Project
 
-**Current milestone:** Phase 3 local MCP implementation and review. Public HTTPS deployment, Inspector and Cursor remain unverified. Neon credential rotation, restart and AI Studio quota remain unconfirmed.
+**Current milestone:** Phase 4 complete locally. Render preflight passed locally before Phase 5. Public deployment, frontend, full evaluation and Cursor testing remain pending. Neon credential rotation, restart and AI Studio quota remain unconfirmed.
 
 **Goal:** Deliver a reliable, presentable MCP-native food ordering platform, maximize the mandatory score, and prepare for a 20-minute technical walkthrough. Top 20 is a target, not a promised result.
 
@@ -156,8 +156,8 @@ users, profiles (address, city, coords, diet, allergens, budget, version), auth_
 - [x] Versioned cart/profile invalidates old quotes. Quote includes server-calculated prices, items, address, total and constraints.
 - [x] Confirmation token unpredictable, hashed, scoped to owner, unexpired (~5m), single-use. Atomic placement transaction + unique order confirmation prevents duplicates.
 - [x] Above 2,000 rupees the first valid placement returns a fresh second challenge with no order. Exactly 2,000 requires one confirmation.
-- [ ] Verify separate affirmative Genie turns in Phase 4. External clients cannot prove human consent.
-- [ ] Genie places only after explicit subsequent confirmation; edits or mixed yes-with-change require fresh quote.
+- [x] Verify separate affirmative Genie turns in Phase 4. External clients cannot prove human consent.
+- [x] Genie places only after explicit subsequent confirmation; edits or mixed yes-with-change require fresh quote.
 - [ ] Never expose injected descriptions to model, bypass restrictions via model or leak user credentials.
 
 ## 5. Execution milestones and checklists
@@ -195,23 +195,33 @@ users, profiles (address, city, coords, diet, allergens, budget, version), auth_
 - [x] Call the Phase 2 services and return validated structuredContent and machine-readable errors.
 - [x] Test initialize, tools/list, all eight calls, malformed and unauthenticated requests, concurrent users, checkout and the direct safety cases logged below.
 - [x] Verify with a separate official Python ClientSession process. Document sanitized evidence and manual connection instructions in README.
-- [ ] Verify with MCP Inspector or Cursor and test deployed HTTPS ingress.
+- [x] MCP Inspector v2.20.0 authenticated to local `/mcp` over Streamable HTTP with a fresh evaluator bearer token, discovered all eight tools and returned a structured empty Pune cart from `view_cart` in approximately 1.16 seconds.
+- [ ] Test deployed HTTPS ingress.
 - [ ] Deploy functioning MCP as early as possible; verify live /mcp without redirects or developer PC.
 
 **Gate:** external client can use all eight tools and unauthorized/bypass tests pass on live endpoint.
 
 ### P0 — Phase 4: Genie LangGraph (3–4h)
 
-- [ ] Verify selected Gemini model supports generation and structured output. Record model and quota.
-- [ ] Typed state with authenticated conversation ownership, actual user messages, constraints, cart version, candidate IDs, pending preview.
-- [ ] Graph: load cart → determine explicit confirmation/edit → structured intent → ambiguity → MCP search/menu → deterministic ranking → update cart → preview → pause.
-- [ ] Place node only after real subsequent user approval; high-value second turn; reject yes-with-change as confirmation.
-- [ ] Use real MCP ClientSession through same tools (not direct DB, not fabricated tool trace); cap number of calls, bound retries, handle timeouts safely.
-- [ ] Multi-turn quantity/edit/swap and one-question ambiguity; recovery offers eligible alternative without silent substitution.
-- [ ] Persist state and handle stale quotes/external cart edits; validate thread ownership and client_message_id.
-- [ ] Test with mock LLM for routing + actual Gemini smoke; no real LLM in routine offline tests.
+- [x] Verify structured generation using gemini-3.1-flash-lite and record observed usage.
+- [ ] Verify account quota separately in AI Studio.
+- [x] Typed state with authenticated conversation ownership, actual user messages, constraints, cart version, candidate IDs, pending preview.
+- [x] Graph: load cart → determine explicit confirmation/edit → structured intent → ambiguity → MCP search/menu → deterministic ranking → update cart → preview → pause.
+- [x] Place node only after real subsequent user approval; high-value second turn; reject yes-with-change as confirmation.
+- [x] Use real MCP ClientSession through same tools (not direct DB, not fabricated tool trace); cap number of calls, bound retries, handle timeouts safely.
+- [x] Multi-turn quantity/edit/swap and one-question ambiguity; recovery offers eligible alternative without silent substitution.
+- [x] Persist state and handle stale quotes/external cart edits; validate thread ownership and client_message_id.
+- [x] Test with mock LLM for routing + actual Gemini smoke; no real LLM in routine offline tests.
 
 **Gate:** clear order creates preview not order; subsequent yes places; “make it two” works when context exists, asks otherwise; allergens/diet/budget retained across turns.
+
+### Render preflight before Phase 5 (26 Dec 2026)
+
+- [x] Verify source-only FastAPI startup and /ready with environment settings and seeded Neon, without .env or catalogue files.
+- [x] Bind Genie to 127.0.0.1 on PORT, validate host and origin settings, require stable production GENIE_ENCRYPTION_KEY and retain approval binding.
+- [x] Test rolling POST limits, payload bounds, no database checkouts for /health, migration 0003, TLS, package compatibility and regression suite.
+- [x] Document Render Python 3.11.18, backend root, build, start, health path, secrets and proxy limitations in README.
+- [ ] After owner review, ensure the intended remote revision actually includes Phase 4 and preflight files. Public build, HTTPS, external MCP, SSE and cold-start verification remain pending.
 
 ### P0 — Phase 5: Professional Genie UI (3–4h)
 
@@ -271,11 +281,11 @@ Use pytest unit + API integration + PostgreSQL concurrency + official MCP integr
 | T02 | Signup/login valid and invalid | Correct token, hashed password; invalid rejected | Passed (isolated PostgreSQL) |
 | T03 | Eval token twice | Two distinct owned carts/profiles | Passed (isolated PostgreSQL) |
 | T04 | Foreign order/cart/confirmation | No access or side effects | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
-| T05 | Veg user requests meat | Direct tool blocked | Passed via local MCP and REST. Conversation pending |
+| T05 | Veg user requests meat | Direct tool blocked | Passed via local REST, MCP and Genie with mocked intent |
 | T06 | Jain user requests incompatible veg | Blocked | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
 | T07 | Eggetarian egg vs meat | Eligible egg allowed; meat denied | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
 | T08 | Peanut allergy and alias | Declared peanut/groundnut blocked | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
-| T09 | Extra allergy across turns | Retained and enforced | Passed at service/REST level. MCP and conversation checks pending |
+| T09 | Extra allergy across turns | Retained and enforced | Passed with mock intent and real MCP across chat turns |
 | T10 | Missing/invalid allergen metadata | Fail closed | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
 | T11 | Restaurant closed | Add/preview/place blocked | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
 | T12 | Restaurant closes after quote | Place denied, safe recovery | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
@@ -294,11 +304,11 @@ Use pytest unit + API integration + PostgreSQL concurrency + official MCP integr
 | T25 | Injection rows all eight | No raw instructions, address/availability/consent unchanged | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
 | T26 | Order lifecycle and restart | Legal steps, persistent timestamps, no duplicates | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
 | T27 | Cancel race and foreign user | Allowed states only, owner enforced | Passed (Phase 2 REST/domain, isolated PostgreSQL) |
-| T28 | Empty “make it two” and vague request | One relevant question, no order | Pending |
-| T29 | Contextual quantity/swap | Correct cart version and new preview | Pending |
-| T30 | “yes but change...” | Edit/repreview, no order | Pending |
-| T31 | Gemini timeout/malformed output | Safe error or clarification, no order | Pending |
-| T32 | MCP tools/list and authentication | Eight tools discoverable, typed, bearer required | Passed on loopback with official SDK |
+| T28 | Empty “make it two” and vague request | One relevant question, no order | Passed locally with mock intent and real MCP |
+| T29 | Contextual quantity/swap | Correct cart version and new preview | Passed locally with mock intent and real MCP |
+| T30 | “yes but change...” | Edit/repreview, no order | Passed locally with mock intent and real MCP |
+| T31 | Gemini timeout/malformed output | Safe error or clarification, no order | Passed locally with mock intent and real MCP |
+| T32 | MCP tools/list and authentication | Eight tools discoverable, typed, bearer required | Passed locally with official SDK and MCP Inspector v2.20.0 |
 | T33 | External client live flow | Actual search/menu/cart/preview/place/track/cancel | Local official client passed. Deployed endpoint pending |
 | T34 | SSE reconnect, external cart edit | Snapshot reconciles, old quote invalid, no user leak | Pending |
 | T35 | 25+ dataset intent runs | Reproducible, independent measured oracle | Pending |
@@ -365,8 +375,17 @@ npm run build
 | 25 Dec 2026 | Phase 2 verification | python -m pytest -q --tb=short in backend passed 39 in 141.73s, 0 failed, 0 skipped (13 previous, 26 added). Includes two-session placement and cancellation races, rollback after injected pre-commit failure, fresh-session lifecycle recovery and eight flagged menus. Zero remaining fixture schemas. | Local FastAPI TestClient and PostgreSQL. No deployed API, external MCP, agent or production load verification. | N/A |
 | 25 Dec 2026 | Phase 2 review | ruff check . passed after lint fixes, ruff format --check . verified 20 files, python -m pip check passed. All 10 new operations declare bearer auth in OpenAPI. Git ignores .env and dataset, .env untracked. README, ARCHITECTURE and AI_USAGE_LOG updated. | Review before committing. No automatic commit, push or deployment. | N/A |
 | 25 Dec 2026 | Phase 3 SDK | Baseline 5cbae33. Installed mcp 1.30.0 with existing pins using pip -r after pip rejected the psycopg extra as a constraint. Pinned jsonschema 4.26.0. python -m alembic current reported 0002 (head), python -m alembic check found no drift. python -m pip check, ruff check . and ruff format --check . passed (24 files). | No migration or domain changes. | N/A |
-| 25 Dec 2026 | Phase 3 tests | Previous 39 tests passed in 188.97s. Initial network pair passed in 103.63s. Final backend python -m pytest -q -s --tb=short passed 41 in 210.21s, 0 failed, 0 skipped. Uvicorn loopback port 53172, exact /mcp, protocol 2025-11-25, two official SDK clients, 8 tools, typed structured results. | No Inspector, Cursor, public HTTPS or deployment tests. | N/A |
+| 25 Dec 2026 | Phase 3 tests | Previous 39 tests passed in 188.97s. Initial network pair passed in 103.63s. Final backend python -m pytest -q -s --tb=short passed 41 in 210.21s, 0 failed, 0 skipped. Uvicorn loopback port 53172, exact /mcp, protocol 2025-11-25, two official SDK clients, 8 tools, typed structured results. | This automated run excluded Inspector, Cursor and public HTTPS. See the manual Inspector entry below. | N/A |
 | 25 Dec 2026 | Phase 3 boundaries | MCP rejected diet, peanut, closed restaurant, hard cap, user/price injection, bad quantities, missing/malformed/foreign/stale/replayed confirmations and foreign order access. Tested second challenge, auth rejection including revoked/expired tokens, session header rejection, invalid host/origin, body size and malformed JSON. Port 8000 health, ready and docs returned 200. Unauthenticated POST /mcp returned 401 with no redirect. | After teardown 0 fixture schemas, 120 restaurants, 3000 dishes and 0 rows in other application tables. Owner review pending. | N/A |
+
+| 25 Dec 2026 | Phase 3 manual Inspector | The owner connected MCP Inspector v2.20.0 to `http://127.0.0.1:8000/mcp` over Streamable HTTP with a fresh evaluator bearer token. All eight tools were discovered. `view_cart` returned a structured response for an empty Pune cart in approximately 1.16 seconds. | One local call. Public HTTPS deployment remains pending. Cursor remains unverified. | N/A |
+| 26 Dec 2026 | Phase 4 dependencies and schema | Baseline 54d22ac. langgraph 1.3.6, langchain-google-genai 4.6.1, langchain-core 1.9.6, mcp 1.30.0. python -m alembic upgrade head and current verified 0003. python -m alembic check found no drift. python -m pip check passed. | Existing Gemini settings preserved. Two additive tables, no database reset. | N/A |
+| 26 Dec 2026 | Phase 4 live provider | Sandbox ConnectError on first standalone attempt. Permitted network access verified gemini-3.1-flash-lite structured order intent (163 input, 108 output). Separate python -m pytest -q -s backend/tests/live_genie.py --tb=short --disable-warnings passed 1 in 45.47s, 0 failed, 0 skipped. Live extraction 4225 ms, 163 input + 108 output = 271 tokens. | Local network and isolated PostgreSQL. Cost and quota unknown. No full eval. | N/A |
+| 26 Dec 2026 | Phase 4 live flow | One synthetic Bengaluru request called view_cart, search_restaurants, get_menu, add_to_cart, preview_order. Separate yes called view_cart and place_order. Later cancel called view_cart and cancel_order. | Simulated order only. No live deployment. | N/A |
+| 26 Dec 2026 | Phase 4 regression | The first combined run passed 53 with 1 fixture setup error. Neon timed out a session-wide idle test transaction before test_seed_twice. Changed the rollback fixture to module scope. Final backend python -m pytest -q --tb=short passed 55 in 532.74s, 0 failed, 0 errors, 0 skipped. Includes 41 existing and 14 new tests. The opt-in live run is separate. | No test schemas left. Development has 120 restaurants, 3000 dishes, 0 conversations and 0 chat turns. | N/A |
+| 26 Dec 2026 | Phase 4 review | ruff check . and ruff format --check . passed (31 files). python -m pip check passed. Extended add_to_cart with versioned replacement and explicit prior-cap approval. Updated README, ARCHITECTURE and AI_USAGE_LOG. | Owner review pending. No commit, push or deployment. | N/A |
+| 26 Dec 2026 | Render preflight | Local Windows Python 3.11.4. pip check passed. Windows pip cross-target dry-run incorrectly applied Windows-only pywin32. uv 0.14.0 Linux x86-64 CPython 3.11.18 wheel resolution succeeded with 80 packages. alembic current 0003 (head), alembic check clean. Neon TLS active, 120 restaurants, 3000 dishes. | Linux resolution only. No Render deploy or migration performed. | N/A |
+| 26 Dec 2026 | Render regression | backend python -m pytest -q --tb=short passed 74 in 547.13s, 0 failures, 0 errors, 0 skips. Original 55 plus 19 preflight tests. ruff check . and ruff format --check . passed, 34 files. Source-only boot used environment credentials and an ephemeral port. Five /health requests caused zero database checkouts. No test schemas remained. | No live Gemini call during preflight. Phase 4 and preflight work remains uncommitted. | N/A |
 
 Next update template:
 - Date/time IST:
@@ -390,4 +409,4 @@ Next update template:
 - [ ] Submission summary in <=600 characters accurately describes only shipped work.
 - [ ] Owner understands the code and is ready for 20-minute AI walkthrough.
 
-**Current implementation status:** Phase 3 local SDK integration verified with PostgreSQL. Live gate and owner review pending. No LangGraph, frontend, deployment or submission.
+**Current implementation status:** Phase 4 LangGraph and authenticated SSE chat implemented locally, including real Gemini and official loopback MCP verification. Local Render preflight complete. Owner review pending. No frontend, public deployment, evaluation suite or submission.

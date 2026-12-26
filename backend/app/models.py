@@ -154,3 +154,25 @@ class OrderEvent(Base):
     status: Mapped[str] = col(primary_key=True)
     at: Mapped[datetime] = col(DateTime(timezone=True))
     __table_args__ = (Check(STATUS_CHECK),)
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+    id: Mapped[UUID] = col(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = col(ForeignKey("users.id"), index=True)
+    state: Mapped[dict] = col(JSONB, default=dict)
+    active: Mapped[UUID | None]
+    lease_until: Mapped[datetime | None] = col(DateTime(timezone=True))
+
+
+class ChatTurn(Base):
+    __tablename__ = "chat_turns"
+    user_id: Mapped[UUID] = col(ForeignKey("users.id"), primary_key=True)
+    client_message_id: Mapped[UUID] = col(primary_key=True)
+    conversation_id: Mapped[UUID] = col(ForeignKey("conversations.id"), index=True)
+    message: Mapped[str]
+    events: Mapped[list] = col(JSONB, default=list)
+    outcome: Mapped[str] = col(default="processing")
+    created_at: Mapped[datetime] = col(
+        DateTime(timezone=True), server_default=func.clock_timestamp()
+    )

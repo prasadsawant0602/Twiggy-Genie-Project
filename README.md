@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Phase 3 exposes eight authenticated MCP tools alongside the REST account, catalogue and simulated ordering API. Agent integration, UI and deployment are pending.
+Phase 4 adds Genie, a LangGraph chat API using the same eight authenticated MCP tools as external clients. It supports search, recommendations, cart edits, approvals and simulated ordering. UI and public deployment are pending.
 
 ## Local setup
 
@@ -14,7 +14,7 @@ python -m pip check
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Set DATABASE_URL privately in the root .env or process environment (takes precedence). Use a PostgreSQL URI with percent-encoded credentials. Remote connections require TLS. Use a dedicated development database with schema creation privileges for tests. Gemini settings are only used by the optional live Phase 0 smoke script. It consumes quota. Leave working credentials untouched.
+Set DATABASE_URL privately in the root .env or process environment (takes precedence). Use a PostgreSQL URI with percent-encoded credentials. Remote connections require TLS. Use a dedicated development database with schema creation privileges for tests. Set GEMINI_API_KEY and LLM_MODEL privately for Genie. Structured interpretation and explicit live smoke tests consume provider quota. Leave working credentials untouched.
 
 Obtain the authorized v1 archive from the competition organizer. Extract the original restaurants.json and dishes.json into twiggy_genie_v1 at the repository root. Keep that folder and archives out of Git. On a new environment, import from a private authorized copy using the same commands. Never publish raw data.
 
@@ -27,7 +27,7 @@ python -m pytest -q
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-The importer upserts catalogue data by ID and validates counts before commit. Repeating it restores source fields. It never removes users. Existing Phase 1 databases only need the upgrade to revision `0002`. Tests require the local JSON files and a development PostgreSQL database with schema privileges. Most use a rollback-only schema. The concurrency test commits fixtures to its own random schema and drops only that schema after both sessions finish. Run tests from the root or backend. No Gemini calls are made by pytest.
+The importer upserts catalogue data by ID and validates counts before commit. Repeating it restores source fields. It never removes users. Already seeded installations only need the upgrade to revision `0003`. Tests require the local JSON files and a development PostgreSQL database with schema privileges. Most use a rollback-only schema. Network and concurrency tests commit fixtures to their own random schemas and remove only those schemas after testing. Run tests from the root or backend. Default pytest collection uses a mock intent extractor.
 
 ## API
 
@@ -80,7 +80,7 @@ For example, take an eligible dish_id from search and send a mutation like the f
 
 Use add (default), set or remove. Remove deletes the line, so omit quantity. Other quantities are integers from 1 to 50 per dish. Use PUT with `items` containing dish_id and quantity pairs for a swap, or an empty list to clear. PUT requires expected_version. Single edits and preview accept it optionally. Reload on VERSION_CONFLICT. A blocked cart returns its code, versions, constraints and line IDs so the caller can explicitly correct or clear it.
 
-Search is read-only. Pass the user's request limits again in the mutation's constraints. The cart retains the narrowest diet, combined exclusions, shortest ETA limit and lowest hard cap across edits until emptied or ordered. To relax an explicit cap, deliberately clear the cart and rebuild it with the revised request. A profile default overrun needs explicit approval via `override_default_budget: true` on the mutation. It covers at most the approved total on the current profile version. It cannot override max_total, allergens, diet or ETA. Prices and totals are rupees with no fees. Budgets are whole rupees.
+Search is read-only. Pass the user's request limits again in the mutation's constraints. The cart retains the narrowest diet, combined exclusions, shortest ETA limit and lowest hard cap across edits until emptied or ordered. For ordinary REST edits, deliberately clear the cart and rebuild it to relax an explicit cap. Genie supports an explicit approved revision through MCP as described below. A profile default overrun needs explicit approval via `override_default_budget: true` on the mutation. It covers at most the approved total on the current profile version. It cannot override max_total, allergens, diet or ETA. Prices and totals are rupees with no fees. Budgets are whole rupees.
 
 Review the preview before sending its confirmation_id to place. Above ₹2,000 the first call returns HIGH_VALUE_CONFIRMATION_REQUIRED with a fresh ID and creates no order. Review again and submit the second ID only after separate approval. Exactly ₹2,000 requires one approval. Keep IDs private. On edits or expiry, request a fresh preview. After a lost response, check history before trying again.
 
@@ -88,7 +88,7 @@ Orders simulate PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY and DELIVERED at 3
 
 ## Phase 3 MCP
 
-Run the setup above with the updated requirements. The exact local endpoint is `http://127.0.0.1:8000/mcp`. Use Streamable HTTP with JSON responses. The [official Python SDK](https://py.sdk.modelcontextprotocol.io/v1/) is pinned to [mcp 1.30.0](https://pypi.org/project/mcp/1.30.0/). This ASGI route is separate from Swagger. No schema upgrade beyond 0002 is required.
+Run the setup above with the updated requirements. The exact local endpoint is `http://127.0.0.1:8000/mcp`. Use Streamable HTTP with JSON responses. The [official Python SDK](https://py.sdk.modelcontextprotocol.io/v1/) is pinned to [mcp 1.30.0](https://pypi.org/project/mcp/1.30.0/). This ASGI route is separate from Swagger. Use migration 0003 for the complete chat backend.
 
 ### Repeat the network checks
 
@@ -114,7 +114,9 @@ To explicitly test a running local instance, use `python mcp_smoke.py --port 800
 
 ### Connect MCP Inspector manually
 
-These [Inspector steps](https://modelcontextprotocol.io/docs/tools/inspector) are for manual verification. The automated client tests do not establish Inspector or Cursor compatibility.
+On 25 Dec 2026, the owner connected MCP Inspector v2.20.0 to `http://127.0.0.1:8000/mcp` over Streamable HTTP using a fresh evaluator bearer token. Authentication succeeded and Inspector discovered all eight tools. The `view_cart` call returned a structured response for an empty Pune cart in approximately 1.16 seconds. This timing covers one local call. Public deployment remains pending.
+
+To repeat the [Inspector check](https://modelcontextprotocol.io/docs/tools/inspector), follow these steps.
 
 1. Start Uvicorn as above. In a separate PowerShell terminal, obtain a fresh eval credential without printing it. Use a private machine with clipboard history and sync disabled.
 
@@ -154,14 +156,115 @@ Search and menu accept the REST filters above. For quantity edits use `operation
 
 ### Transport configuration
 
-The service validates one opaque Authorization bearer on every request, including initialization and listing. There is no OAuth discovery or persistent MCP session. Clients must support custom headers and must omit Mcp-Session-Id. The body limit is 64 KiB. SDK host and origin validation is enabled. Defaults accept loopback hosts with ports and the two HTTP Inspector origins on localhost or 127.0.0.1 at port 6274. Clients without an Origin header are supported.
+The service validates one opaque Authorization bearer on every request, including initialization and listing. There is no OAuth discovery or persistent MCP session. Clients must support custom headers and must omit Mcp-Session-Id. The body limit is 64 KiB. SDK host and origin validation is enabled. Local development defaults accept loopback hosts with ports and the two HTTP Inspector origins on localhost or 127.0.0.1 at port 6274. Clients without an Origin header are supported.
 
-Before deployment set these comma-separated **process environment variables** before startup. Replace the examples with exact trusted values.
+To override the automatic Render hostname defaults, set these comma-separated **process environment variables** before startup. Replace the examples with exact trusted values.
 
 ```powershell
 $env:MCP_ALLOWED_HOSTS = 'api.example.org'
 $env:MCP_ALLOWED_ORIGINS = 'https://app.example.org'
 ```
 
-Use HTTPS, preserve the public Host and Authorization headers through the trusted proxy, and disable sensitive body/header tracing. Apply rate limits before exposing eval signup. An origin allowlist does not enable browser CORS. Public HTTPS, proxy behavior and external Inspector compatibility still require live verification.
+Use HTTPS, preserve the public Host and Authorization headers through the trusted proxy, and disable sensitive body/header tracing. Apply rate limits before exposing eval signup. An origin allowlist does not enable browser CORS. Public HTTPS, production proxy behavior and Inspector against a deployed endpoint still require live verification.
 
+
+
+## Phase 4 Genie
+
+Use the same authenticated bearer for all turns. Each POST /api/chat accepts a JSON object with a new client_message_id UUID and a message of 1 to 1,000 characters. Omit conversation_id for a new conversation. Copy its UUID from the first SSE event into subsequent requests. For example, send the following with your Authorization header.
+
+```json
+{
+  "client_message_id": "6d2ae317-dc31-4eed-9759-c1ff384a57cf",
+  "message": "Order one Mysore Masala Dosa from Chaat Hub 1 under 500 rupees."
+}
+```
+
+With a Bengaluru profile, review the preview and then send a separate message such as `yes` with that conversation_id and a fresh client_message_id. Use `no` to decline without clearing the cart. A mixed turn such as `yes but make it two` is an edit. Above INR 2,000 a second challenge requires a further affirmative turn. A profile-budget exception requests approval for the edit alone. Use `change budget to 650` and approve separately to revise an explicit cap. A fresh order preview still requires its own approval.
+
+Try `recommend a mild vegetarian meal`, `order the first one`, `make it two`, `swap it for something milder`, `remove it`, `preview`, `track order` or `cancel order`. Tracking and cancellation default to the last placed order in this conversation. An explicit order UUID can follow the command. Check the order history after an interrupted checkout. All orders are simulated.
+
+### Chat events and history
+
+Consume the POST response as a UTF-8 text/event-stream using a streaming HTTP client. Each event has an event name and a JSON data line separated from the next event by a blank line. These are actual workflow events. The Gemini response is structured and has no text token deltas.
+
+| Event | Data |
+| --- | --- |
+| conversation | conversation_id, client_message_id |
+| tool-start | name, index |
+| tool-completed | name, index, duration_ms, code and sanitized result when available. Search and menu samples contain up to five rows |
+| model | duration_ms, model and measured input_tokens, output_tokens, total_tokens when available. cost is nullable |
+| candidates | items ordered by relevance, ratings, ETA, price and stable IDs |
+| guardrail | code explaining a rejection |
+| preview | stage first or second, code, expires_at, quote with authoritative items, prices, total and ETA |
+| order | order_id, status, sanitized quote and status history |
+| message | text intended for display |
+| error | code and optional recovery message |
+| completion | outcome, tool_count, recoveries |
+
+GET /api/chat/{conversation_id} returns the owner's latest 50 turns in chronological order. Each includes client_message_id, redacted message, created_at, events and outcome. A foreign conversation returns 404. Repeating the same completed submission replays its recorded events without further tool calls. Reusing an ID for a different message or submitting while busy returns 409. Use synthetic messages. Avoid typing secrets or personal details. Filtering cannot identify every possible sensitive phrase.
+
+### Internal MCP and live checks
+
+The chat service uses the official Python ClientSession over `http://127.0.0.1:<port>/mcp`. PORT takes precedence over the legacy local GENIE_MCP_PORT fallback. With neither set the development default is 8000. The MCP host allowlist automatically includes the exact loopback host and port. Allow internal loopback HTTP only inside the trusted service. Terminate public HTTPS at the proxy and disable SSE buffering. Do not configure tracing of bodies or credentials.
+
+The eight names are unchanged. In addition to the single-line Mutation, add_to_cart accepts a full `items` array and required expected_version. This enables atomic swaps. Only after explicit approval, a replacement can also send approved_previous_max_total matching the current hard cap plus the revised constraints.max_total. A changed cart version or cap causes VERSION_CONFLICT. A direct external caller attests to that approval. REST replacement retains its original rules.
+
+From backend, run the opt-in network smoke test only when a real Gemini call is intended.
+
+```powershell
+python -m pytest -q -s tests/live_genie.py --tb=short
+```
+
+On 26 Dec 2026 the live smoke used gemini-3.1-flash-lite with LangGraph 1.3.6, langchain-google-genai 4.6.1, langchain-core 1.9.6 and mcp 1.30.0. A synthetic Bengaluru request reached preview via view_cart, search_restaurants, get_menu, add_to_cart and preview_order. A separate yes placed the simulated order and a later turn canceled it. The measured extraction took 4,225 ms with 163 input and 108 output tokens. Cost and quota headroom are unknown. This was one local end-to-end scenario using the real provider and isolated PostgreSQL. The dataset evaluation and public deployment remain pending.
+
+## Render preflight before Phase 5
+
+Use one native Python [Render web service](https://render.com/docs/deploy-fastapi) for FastAPI, Genie and MCP. This is a local preflight. The public service has not been deployed. A Git-based build requires the reviewed Phase 4 and preflight files to be present on the selected remote branch.
+
+| Render field | Value |
+| --- | --- |
+| Branch | main once it contains the reviewed changes |
+| Root Directory | `backend` |
+| Runtime | Python 3 |
+| Build Command | `python -m pip install -r requirements.txt && python -m pip check` |
+| Start Command | `python -m uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --workers 1 --no-proxy-headers` |
+| Health Check Path | `/health` |
+| Pre-deploy Command | Leave blank for the existing seeded Neon database at 0003 |
+| Auto-Deploy | Off during review |
+
+### Render environment
+
+Set values directly in Render's environment settings. No local .env is needed. Never include a real key or URL in the repository.
+
+| Variable | Value |
+| --- | --- |
+| PYTHON_VERSION | `3.11.18` |
+| APP_ENV | `production` |
+| DATABASE_URL | `<private Neon pooled PostgreSQL URL with sslmode=require and channel_binding=require>` |
+| GEMINI_API_KEY | `<private Gemini API key>` |
+| LLM_MODEL | `gemini-3.1-flash-lite` |
+| GENIE_ENCRYPTION_KEY | `<one persistent, independently generated Fernet key>` |
+
+Generate the Fernet key once with a trusted secret-management tool or the installed cryptography library. It must be 32 random bytes in padded URL-safe base64 (44 characters ending in =). On a private Windows machine with clipboard sync and history disabled, this PowerShell command copies a new key without printing it. Paste only into Render's secret field, retain it securely and clear the clipboard. Do not run it at startup or on each build.
+
+```powershell
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())" | Set-Clipboard
+```
+
+[Render supplies PORT and RENDER_EXTERNAL_HOSTNAME](https://render.com/docs/environment-variables). Leave GENIE_MCP_PORT unset on Render. APP_NAME and LLM_PROVIDER are optional labels that the current backend does not consult. Production settings are selected by APP_ENV=production or RENDER=true. The public MCP endpoint is `https://<actual-render-hostname>/mcp`.
+
+- With the default Render domain, omit MCP_ALLOWED_HOSTS and MCP_ALLOWED_ORIGINS. The app uses RENDER_EXTERNAL_HOSTNAME and its HTTPS origin, then adds the exact loopback Host for Genie.
+- For custom domains, MCP_ALLOWED_HOSTS accepts comma-separated hostnames with optional numeric ports. No schemes, paths or wildcards in production. Include every public hostname you use.
+- MCP_ALLOWED_ORIGINS accepts exact comma-separated HTTPS origins without trailing slashes or paths. Add `http://localhost:6274,http://127.0.0.1:6274` only for an explicitly trusted local Inspector that sends those origins. Do not use literal environment variable references in these lists. A missing Origin header remains supported.
+- Keep the same encryption key across restarts and instances. Rotation invalidates pending approvals. Request a new preview after rotation or switching bearers. The bearer and conversation binding still applies.
+- Use the same seeded database. Do not run the seed importer during builds or startup. For a fresh database, separately review and run migrations and authorized ingestion before serving traffic. The app can start without the dataset folder. Check /ready manually after deployment for database connectivity and counts. Verify revision separately with `python -m alembic current` from backend.
+- [Render health checks](https://render.com/docs/health-checks) run frequently. Use /health, which does not check out a database connection. Avoid scheduled /ready polling.
+
+### Request budgets
+
+Public POST bodies for eval tokens, authentication and chat are capped at 16 KiB. Rolling 60-second limits per socket peer and per worker are 120/240 eval tokens, 20/60 signups, 30/90 logins, 120/240 logouts and 240/360 chat messages. Excess requests return HTTP 429 with Retry-After. An oversize request returns 413. Legitimate evaluation clients can create 40 fresh users within one window. Do not automatically retry an uncertain mutation.
+
+The in-memory counters reset on restart and are separate per worker. The recommended command ignores forwarded client IP headers to avoid spoofing. Clients behind a shared proxy may share a peer limit. Use additional ingress controls for distributed abuse. The API still requires no prior authentication for the evaluator endpoint.
+
+Run `python -m pytest -q tests/test_preflight.py` from backend for configuration and source-only boot checks. Local execution used Windows Python 3.11.4. A Linux x86-64 CPython 3.11.18 wheel resolution with uv succeeded. Actual Render build, TLS ingress, cold starts, public MCP and SSE remain untested. See [Render Python version selection](https://render.com/docs/python-version).
