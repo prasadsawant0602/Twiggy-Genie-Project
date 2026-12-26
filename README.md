@@ -1,6 +1,8 @@
 # Twiggy Genie
 
-Phase 4 adds Genie, a LangGraph chat API using the same eight authenticated MCP tools as external clients. It supports search, recommendations, cart edits, approvals and simulated ordering. UI and public deployment are pending.
+Twiggy Genie is a conversational food ordering simulation. The React app talks to FastAPI. Genie uses LangGraph and the same eight authenticated MCP tools as external clients. Orders never reach a restaurant and no payment is taken.
+
+[Sign in](docs/screenshots/login.png) · [Workspace](docs/screenshots/workspace.png) · [Real catalogue preview](docs/screenshots/preview.png) · [Mobile history](docs/screenshots/mobile.png)
 
 ## Local setup
 
@@ -218,20 +220,42 @@ python -m pytest -q -s tests/live_genie.py --tb=short
 
 On 26 Dec 2026 the live smoke used gemini-3.1-flash-lite with LangGraph 1.3.6, langchain-google-genai 4.6.1, langchain-core 1.9.6 and mcp 1.30.0. A synthetic Bengaluru request reached preview via view_cart, search_restaurants, get_menu, add_to_cart and preview_order. A separate yes placed the simulated order and a later turn canceled it. The measured extraction took 4,225 ms with 163 input and 108 output tokens. Cost and quota headroom are unknown. This was one local end-to-end scenario using the real provider and isolated PostgreSQL. The dataset evaluation and public deployment remain pending.
 
-## Render preflight before Phase 5
+## Phase 5 browser app
 
-Use one native Python [Render web service](https://render.com/docs/deploy-fastapi) for FastAPI, Genie and MCP. This is a local preflight. The public service has not been deployed. A Git-based build requires the reviewed Phase 4 and preflight files to be present on the selected remote branch.
+Use Node 22.24.0 and npm 10.9.9. With the Python environment and seeded database configured above, run from the repository root in PowerShell.
+
+```powershell
+Set-Location frontend
+npm.cmd ci --legacy-peer-deps --include=dev
+npm.cmd run build
+Set-Location ../backend
+..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Open [the local app](http://127.0.0.1:8000). Build before starting FastAPI. For hot reload, run `npm.cmd run dev` in a second terminal under frontend and use the Vite URL. Vite proxies /api to port 8000. Leave PORT unset locally or match it to Uvicorn. The lockfile uses legacy peer resolution because npm 10 failed building Vitest's peer tree. Use the same flag with ci. Never put secrets in Vite settings.
+
+Create a profile with a synthetic address. Try “Suggest a vegetarian lunch”, choose a dish, then “make it two”. Review the cart and quote, including listed allergens. Choose Confirm order or Decline. Above ₹2,000 a second explicit approval is required. Refresh status in Orders to see simulated progress. Cancellation is available while PLACED or ACCEPTED. A new chat shares the account's cart. A refreshed tab restores the current conversation. Signing out revokes the bearer and clears tab storage. Avoid entering sensitive information in chat.
+
+### Frontend checks
+
+Run `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd test`, `npm.cmd run build` and `npm.cmd run test:browser` in frontend. The last command needs installed Chrome and a free port 4173. Playwright uses controlled responses for edge cases. From backend run `python -m pytest -q` in the activated environment. After building, `python -m pytest -q -s tests/browser_smoke.py` opts into a live Gemini request and a temporary PostgreSQL schema with the authorized local catalogue. This requires Node on PATH and Chrome. It writes screenshots to docs/screenshots and removes its own schema through the existing fixture. It never resets the seeded catalogue.
+
+## Render migration from backend-only to same-origin UI
+
+Edit the existing native Python [Render web service](https://render.com/docs/deploy-fastapi). Keep its hostname, database and secrets. After review, ensure the selected remote revision includes the frontend, lockfile and build script. Clear the previous backend [root directory](https://render.com/docs/monorepo-support) and any backend-only build filter. The build needs the full repository. Public Phase 5 verification remains pending.
 
 | Render field | Value |
 | --- | --- |
 | Branch | main once it contains the reviewed changes |
-| Root Directory | `backend` |
+| Root Directory | Blank (repository root) |
 | Runtime | Python 3 |
-| Build Command | `python -m pip install -r requirements.txt && python -m pip check` |
-| Start Command | `python -m uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --workers 1 --no-proxy-headers` |
+| Build Command | `bash scripts/render-build.sh` |
+| Start Command | `cd backend && python -m uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --workers 1 --no-proxy-headers` |
 | Health Check Path | `/health` |
 | Pre-deploy Command | Leave blank for the existing seeded Neon database at 0003 |
 | Auto-Deploy | Off during review |
+
+The script installs Python dependencies, runs pip check and uses Node 22.24.0 if available with npm. Otherwise it downloads the [official Linux x64 archive](https://nodejs.org/dist/v22.24.0/), verifies its pinned SHA-256 and extracts it temporarily. The builder needs Bash, curl, sha256sum, tar, xz and outbound registry access. Only Python runs at service startup. No second web service, CORS configuration or SPA rewrite rule is needed. After owner deployment check /health, /ready once, /docs, /openapi.json, authenticated /mcp and an incognito chat through confirmation. Check streamed workflow events over HTTPS.
 
 ### Render environment
 

@@ -1,6 +1,9 @@
-from fastapi import FastAPI
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -12,7 +15,7 @@ from .models import Dish, Restaurant
 from .routes import router as commerce_router
 from .rules import Rejected
 
-app = FastAPI(title="Twiggy Genie", version="0.4.0", lifespan=lifespan)
+app = FastAPI(title="Twiggy Genie", version="0.5.0", lifespan=lifespan)
 app.router.add_route("/mcp", MCPGateway(), name="mcp")
 app.include_router(router)
 app.include_router(commerce_router)
@@ -69,3 +72,35 @@ def ready(db: DB):
     if tuple(counts) != (120, 3000):
         return JSONResponse({"status": "not ready"}, 503)
     return {"status": "ready"}
+
+
+def install_frontend(api: FastAPI, dist: Path):
+    if not (dist / "index.html").is_file():
+        return
+    api.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+
+    @api.get("/{path:path}", include_in_schema=False)
+    def frontend(path: str):
+        reserved = {
+            "api",
+            "mcp",
+            "health",
+            "ready",
+            "docs",
+            "redoc",
+            "openapi.json",
+            "assets",
+        }
+        if path.lstrip("/").partition("/")[0] in reserved or "." in path:
+            raise HTTPException(404)
+        return FileResponse(
+            dist / "index.html",
+            headers={
+                "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src 'self' data:; form-action 'self'",
+                "Referrer-Policy": "no-referrer",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+
+install_frontend(app, Path(__file__).resolve().parents[2] / "frontend" / "dist")

@@ -34,3 +34,9 @@ The first combined run had 53 passes and one Neon idle-transaction setup error. 
 ## Render preflight on 26 Dec 2026
 
 Codex reviewed the existing working tree and Render configuration. It added production settings validation, exact loopback port selection, stable server key material for pending approvals, bounded rolling request limits and tests. The local run passed 74 tests in 547.13 seconds. A subprocess started from application code alone with environment settings and a synthetic Gemini key, then verified health, seeded database readiness and MCP authentication rejection. No live model call, deployment, database reset, commit or push occurred. Linux dependencies were resolved with uv, and runtime tests used Windows Python 3.11.4. Review the production secret, allowlists and single-worker request budgets before release.
+
+## Phase 5 on 26 Dec 2026
+
+Codex reviewed the existing contracts and implemented the React client, owner-scoped conversation listing, FastAPI asset serving, Render build script, tests and documentation. Image generation produced the decorative meal photograph in frontend/src/feast.jpg. It does not represent an offered dish. The four screenshots in docs/screenshots are actual local Chrome captures.
+
+Tests used controlled responses for edge cases and a separate live check with synthetic signup data, Gemini intent extraction, the official MCP client and an isolated seeded PostgreSQL schema. The initial live check exposed an order-link race during refresh. Two reruns passed after correction, including cancellation and mobile history. The final counts were 77 backend tests, four frontend unit tests, eight controlled Chrome tests and one opt-in live browser scenario. Public deployment and real-device review remain with the owner. No dataset changes, database reset, commit, push or deployment.

@@ -6,7 +6,7 @@
 
 **Repository:** https://github.com/prasadsawant0602/Twiggy-Genie-Project
 
-**Current milestone:** Phase 4 complete locally. Render preflight passed locally before Phase 5. Public deployment, frontend, full evaluation and Cursor testing remain pending. Neon credential rotation, restart and AI Studio quota remain unconfirmed.
+**Current milestone:** Phase 5 verified locally. Owner reports Phase 4 commit d3fdee6 pushed, credentials rotated and Render backend deployment initiated. Public UI, deployment status, full evaluation, Cursor and quota checks remain unverified. Awaiting owner review.
 
 **Goal:** Deliver a reliable, presentable MCP-native food ordering platform, maximize the mandatory score, and prepare for a 20-minute technical walkthrough. Top 20 is a target, not a promised result.
 
@@ -225,12 +225,13 @@ users, profiles (address, city, coords, diet, allergens, budget, version), auth_
 
 ### P0 — Phase 5: Professional Genie UI (3–4h)
 
-- [ ] React responsive login/signup/profile with clear diet, allergens and budget information.
-- [ ] Chat text stream, visible actual tool-call names/results, authentic dish cards, cart panel.
-- [ ] Preview shows server quote and explicit confirm/reject; high-value second approval.
-- [ ] Status timeline, cancel where valid, accessible loading/errors and keyboard operation.
-- [ ] No fabricated dish prices/ETA, no fake data or fake live order. Label simulation.
-- [ ] Build production bundle; test phone-width layout and incognito from deployed link.
+- [x] Responsive signup, login, logout, session restoration and profile with diet, allergens and budget.
+- [x] Stream workflow events, show tool names and outcomes, catalogue cards and authoritative cart.
+- [x] Server preview and explicit approval or decline through Genie. Second approval tested with controlled browser events.
+- [x] Order timeline, eligible cancellation, loading and error states, keyboard dismissal and visible focus.
+- [x] Render actual simulated orders, prices and estimated delivery from server data.
+- [x] Build production bundle and test phone-width Chrome layouts locally.
+- [ ] Check incognito from deployed link and verify public service routes.
 
 **Gate:** complete customer demo through browser, all screens function, mobile usable, no console errors or secret exposure.
 
@@ -312,7 +313,7 @@ Use pytest unit + API integration + PostgreSQL concurrency + official MCP integr
 | T33 | External client live flow | Actual search/menu/cart/preview/place/track/cancel | Local official client passed. Deployed endpoint pending |
 | T34 | SSE reconnect, external cart edit | Snapshot reconciles, old quote invalid, no user leak | Pending |
 | T35 | 25+ dataset intent runs | Reproducible, independent measured oracle | Pending |
-| T36 | Production build/incognito | Signup/login/chat/quote/tracking works | Pending |
+| T36 | Production build/incognito | Signup/login/chat/quote/tracking works | Local Chrome production build passed. Public incognito pending |
 | T37 | No secrets | Staged files/history/logs/env example clean | Pending |
 
 ### Evaluation report fields
@@ -387,6 +388,9 @@ npm run build
 | 26 Dec 2026 | Render preflight | Local Windows Python 3.11.4. pip check passed. Windows pip cross-target dry-run incorrectly applied Windows-only pywin32. uv 0.14.0 Linux x86-64 CPython 3.11.18 wheel resolution succeeded with 80 packages. alembic current 0003 (head), alembic check clean. Neon TLS active, 120 restaurants, 3000 dishes. | Linux resolution only. No Render deploy or migration performed. | N/A |
 | 26 Dec 2026 | Render regression | backend python -m pytest -q --tb=short passed 74 in 547.13s, 0 failures, 0 errors, 0 skips. Original 55 plus 19 preflight tests. ruff check . and ruff format --check . passed, 34 files. Source-only boot used environment credentials and an ephemeral port. Five /health requests caused zero database checkouts. No test schemas remained. | No live Gemini call during preflight. Phase 4 and preflight work remains uncommitted. | N/A |
 
+| 26 Dec 2026 | Phase 5 browser | Node 22.24.0 and npm 10.9.9. Locked ci with --legacy-peer-deps passed after peer resolver failure. npm run typecheck, lint and build passed after correcting logout typing. npm test passed 4. npm run test:browser passed 8 in 9.0s with controlled responses. | Local Chrome only. ESLint 9 deprecation warning. | N/A |
+| 26 Dec 2026 | Phase 5 integration | backend python -m pytest -q --tb=short passed 77 in 755.22s. Repeated tests/test_spa.py with dist installed, 3 passed in 9.36s. Initial tests/browser_smoke.py timed out opening cancellation during refresh. Disabled the premature order link and fixed composer positioning. Live Gemini, MCP and isolated PostgreSQL Chrome reruns passed in 49.64s and 50.66s with zero browser errors. Verified signup, profile edit, login, restored preview, placement, cancellation, mobile history and logout. | Git Bash syntax passed. Frontend source, build and screenshots had zero matches for two local secret values. Render Linux build and public verification pending. No commit, push or deployment. | N/A |
+
 Next update template:
 - Date/time IST:
 - Phase, files changed:
@@ -409,4 +413,4 @@ Next update template:
 - [ ] Submission summary in <=600 characters accurately describes only shipped work.
 - [ ] Owner understands the code and is ready for 20-minute AI walkthrough.
 
-**Current implementation status:** Phase 4 LangGraph and authenticated SSE chat implemented locally, including real Gemini and official loopback MCP verification. Local Render preflight complete. Owner review pending. No frontend, public deployment, evaluation suite or submission.
+**Current implementation status:** Phase 5 locally verified with same-origin FastAPI and React. Public verification pending. Phase 6 has not started.

@@ -221,6 +221,28 @@ def chat(data: Message, request: Request, db: DB, current: Current):
     return response(stream(request.app.state.mcp_db, turn, mid, token, box))
 
 
+@router.get("")
+def conversations(db: DB, current: Current):
+    """Return recent thread labels from the owner's redacted messages."""
+    latest = (
+        select(ChatTurn.conversation_id, ChatTurn.message, ChatTurn.created_at)
+        .where(ChatTurn.user_id == current.user_id)
+        .distinct(ChatTurn.conversation_id)
+        .order_by(ChatTurn.conversation_id, ChatTurn.created_at.desc())
+        .subquery()
+    )
+    return [
+        {
+            "id": row.conversation_id,
+            "title": row.message[:80],
+            "updated": row.created_at,
+        }
+        for row in db.execute(
+            select(latest).order_by(latest.c.created_at.desc()).limit(50)
+        )
+    ]
+
+
 @router.get("/{conversation_id}")
 def history(conversation_id: UUID, db: DB, current: Current):
     if not db.scalar(
