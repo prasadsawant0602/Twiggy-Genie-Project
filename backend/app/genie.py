@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, ValidationError
 from . import intent as provider
 from .contracts import Limits
 from .intent import Intent
+from .meals import optimize
 from .rules import merge
 
 MAX_CALLS = 9
@@ -59,6 +60,7 @@ class Memory(BaseModel):
     stage: Literal["none", "first", "second", "budget"] = "none"
     last_order: str | None = None
     last_search: dict = Field(default_factory=dict)
+    meals: list[dict] = Field(default_factory=list)
 
 
 class Turn(BaseModel):
@@ -66,6 +68,8 @@ class Turn(BaseModel):
     owner: UUID
     message: str
     memory: Memory
+    default_budget: int = 500
+    history: dict = Field(default_factory=dict)
     cart: dict = Field(default_factory=dict)
     intent: Intent | None = None
     calls: int = 0
@@ -124,6 +128,8 @@ def local_intent(text):
             if 1 <= count <= 50
             else Intent(action="clarify")
         )
+    if text == "compare two-dish meals":
+        return Intent(action="combo")
     if text in {"remove it", "remove that", "remove", "delete it"}:
         return Intent(action="remove")
     if re.fullmatch(
@@ -255,6 +261,13 @@ class Flow:
         m.cart_version = t.cart["cart_version"]
         m.profile_version = t.cart["profile_version"]
         m.limits = merge(m.limits, Limits(**t.cart["constraints"]))
+        choices, m.meals = m.meals, []
+        if match := re.fullmatch(r"add meal ([1234])", clean(t.message)):
+            index = int(match[1]) - 1
+            if stale or t.cart["items"] or index >= len(choices):
+                return tell(t, "Please compare meals again with an empty cart.")
+            t.change = choices[index]
+            return "mutate"
         if action == "uncertain":
             return tell(t, "I haven't placed an order. Would you like a fresh preview?")
         if action == "no":
@@ -388,6 +401,18 @@ class Flow:
         m.limits = merge(m.limits, extra)
         if x.city and t.cart.get("city") != x.city:
             raise StopTurn("CITY_MISMATCH")
+        if x.action == "combo":
+            if t.cart["items"]:
+                return tell(
+                    t,
+                    "Meal comparisons start with an empty cart. Your cart is unchanged.",
+                )
+            if x.dish or x.spice == "lower":
+                return tell(
+                    t,
+                    "Try a two-dish combo with a cuisine, budget or spice preference.",
+                )
+            return "combo"
         if x.action == "clarify":
             return tell(t, "Which dish or cuisine would you like?")
         if x.action in ("set", "remove", "swap"):
@@ -427,6 +452,55 @@ class Flow:
         if not any((x.dish, x.restaurant, x.cuisine, x.spice, x.action == "recommend")):
             return tell(t, "What dish or cuisine should I search for?")
         return "discover"
+
+    async def combo(self, t):
+        x, m = t.intent, t.memory
+        cap = min(t.default_budget, m.limits.max_total or t.default_budget)
+        quantity = x.quantity or 1
+        args = m.limits.model_dump(exclude_none=True)
+        args.update(
+            max_total=cap,
+            quantity=quantity,
+            limit=100,
+            min_spice=4 if x.spice == "spicy" else 0,
+            max_spice=2 if x.spice == "mild" else 5,
+        )
+        if x.cuisine:
+            args["cuisine"] = x.cuisine
+        if x.restaurant:
+            args["restaurant_name"] = x.restaurant
+        rows = []
+        for offset in range(0, 500, 100):
+            result = await self.call(t, "search_restaurants", **args, offset=offset)
+            rows.extend(result["matches"])
+            if len(rows) >= result["count"]:
+                break
+        if x.restaurant:
+            rows = [
+                r for r in rows if clean(r["restaurant_name"]) == clean(x.restaurant)
+            ]
+        choices = optimize(rows, quantity, cap, m.limits.max_eta_minutes, t.history)
+        m.candidates = []
+        if not choices:
+            return tell(
+                t,
+                "No two distinct eligible dishes fit together under these limits. Your cart is unchanged.",
+                "unavailable",
+            )
+        m.meals = [
+            {
+                "items": [
+                    {"dish_id": d["dish_id"], "quantity": quantity} for d in c["items"]
+                ]
+            }
+            for c in choices
+        ]
+        emit("meals", options=choices, cap=cap)
+        return tell(
+            t,
+            f"Each pair uses one open restaurant and fits ₹{cap} with your diet, exclusions and time limit applied. Ranked by variety, ratings and eligible order history when available. Choose a pair to preview.",
+            "meals",
+        )
 
     async def discover(self, t):
         x = t.intent
@@ -686,6 +760,7 @@ def graph(client):
         "decide",
         "interpret",
         "plan",
+        "combo",
         "discover",
         "menu",
         "mutate",

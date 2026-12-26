@@ -3,10 +3,11 @@
 import asyncio
 import base64
 import json
+import logging
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from anyio import to_thread
@@ -25,6 +26,7 @@ from sqlalchemy.exc import IntegrityError
 from .auth import DB, Current
 from .genie import Memory, Turn, clear, graph
 from .intent import redact
+from .meals import preferences
 from .models import ChatTurn, Conversation, Profile
 from .runtime import internal_port, pending_key
 from .schemas import Request as Input
@@ -107,7 +109,41 @@ def response(iterator):
     )
 
 
+def record(request_id, conversation_id, event):
+    kind = event["event"]
+    if kind not in {"tool-completed", "guardrail", "model", "completion", "error"}:
+        return
+    data = event["data"]
+    metrics = {
+        k: v
+        for k, v in data.items()
+        if k
+        in {
+            "name",
+            "code",
+            "outcome",
+            "duration_ms",
+            "input_tokens",
+            "output_tokens",
+            "total_tokens",
+            "tool_count",
+            "recoveries",
+        }
+    }
+    logging.getLogger("uvicorn.error").info(
+        json.dumps(
+            dict(
+                request_id=str(request_id),
+                conversation_id=str(conversation_id),
+                event=kind,
+                **metrics,
+            )
+        )
+    )
+
+
 async def stream(sessions, t, mid, token, box):
+    request_id = uuid4()
     events = [
         {
             "event": "conversation",
@@ -135,6 +171,7 @@ async def stream(sessions, t, mid, token, box):
                 async for event in graph(client).astream(
                     {"turn": t}, stream_mode="custom", config={"recursion_limit": 15}
                 ):
+                    record(request_id, t.conversation_id, event)
                     events.append(event)
                     yield frame(event)
     except Exception:  # noqa: BLE001 - SDK exception groups may contain private data
@@ -156,6 +193,7 @@ async def stream(sessions, t, mid, token, box):
     }
     events.append(completion)
     await to_thread.run_sync(finish, sessions, t, mid, events, box)
+    record(request_id, t.conversation_id, completion)
     yield frame(completion)
 
 
@@ -164,7 +202,8 @@ def chat(data: Message, request: Request, db: DB, current: Current):
     owner = current.user_id
     token = request.headers["authorization"].split(None, 1)[1]
     mid = data.client_message_id
-    address = db.get(Profile, owner).address
+    profile = db.get(Profile, owner)
+    address = profile.address
     message = redact(
         re.sub(
             r"(?<!\w)" + re.escape(address) + r"(?!\w)",
@@ -203,7 +242,14 @@ def chat(data: Message, request: Request, db: DB, current: Current):
         db.get(ChatTurn, (owner, c.active)).outcome = "interrupted"
     box = cipher(token, owner, c.id)
     memory = load_memory(c.state, box)
-    turn = Turn(conversation_id=c.id, owner=owner, message=message, memory=memory)
+    turn = Turn(
+        conversation_id=c.id,
+        owner=owner,
+        message=message,
+        memory=memory,
+        default_budget=profile.budget_paise // 100,
+        history=preferences(db, owner),
+    )
     # Reserve before any network I/O. A crash cannot replay a pending capability.
     c.state = c.state | {"pending": None, "stage": "none"}
     c.active = mid

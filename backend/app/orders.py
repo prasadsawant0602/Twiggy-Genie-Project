@@ -111,7 +111,10 @@ def place_order(db, owner, confirmation_id):
         quote=basket(snapshot),
         history=[Event(status=order.status, at=stamp)],
     )
+    from .events import changed
+
     db.commit()
+    changed(owner)
     return result
 
 
@@ -171,4 +174,8 @@ def orders(db, owner, order_id=None, *, cancel=False, offset=0, limit=25):
         for o in rows
     ]
     db.commit()
+    if cancel:
+        from .events import changed
+
+        changed(owner)
     return results

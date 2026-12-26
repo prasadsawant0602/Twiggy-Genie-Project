@@ -62,6 +62,76 @@ try {
   await snap("mobile");
   await button("Close").click();
   await button("Open menu").click();
+  await button("New chat").click();
+  await button("Compare two-dish meals").click();
+  await button("Add pair & preview").first().waitFor({ timeout: 120000 });
+  await p.locator(".meal").first().scrollIntoViewIfNeeded();
+  await snap("meal-mobile");
+  await button("Add pair & preview").first().click({ timeout: 120000 });
+  await button("Confirm order").waitFor({ timeout: 90000 });
+  await p.setViewportSize({ width: 1366, height: 850 });
+  await expect(p.locator(".right .checks")).toContainText("Cart checks", {
+    timeout: 30000,
+  });
+  // A second HTTP client calls the existing stateless MCP endpoint directly.
+  const session = await p.evaluate(() => sessionStorage.getItem("session"));
+  const response = await fetch(
+    "http://127.0.0.1:" + Number(process.argv[2]) + "/mcp",
+    {
+      method: "POST",
+      redirect: "error",
+      headers: {
+        Authorization: "Bearer " + session,
+        Accept: "application/json, text/event-stream",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name: "view_cart", arguments: {} },
+      }),
+    },
+  );
+  const cart = (await response.json()).result.structuredContent;
+  expect(cart.items).toHaveLength(2);
+  const external = await fetch(
+    "http://127.0.0.1:" + Number(process.argv[2]) + "/mcp",
+    {
+      method: "POST",
+      redirect: "error",
+      headers: {
+        Authorization: "Bearer " + session,
+        Accept: "application/json, text/event-stream",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "add_to_cart",
+          arguments: {
+            operation: "remove",
+            dish_id: cart.items[0].dish_id,
+            expected_version: cart.cart_version,
+          },
+        },
+      }),
+    },
+  );
+  expect((await external.json()).result.isError).toBe(false);
+  await button("Request fresh preview").waitFor({ timeout: 30000 });
+  await expect(button("Confirm order")).toHaveCount(0);
+  await expect(p.locator(".right .summary")).not.toContainText(
+    cart.items[0].name,
+  );
+  await snap("external-change");
+  await p.setViewportSize({ width: 390, height: 844 });
+  await button("Open cart").click();
+  await expect(p.locator("dialog .checks")).toContainText("Cart checks");
+  await button("Close").click();
+  await button("Open menu").click();
   await button("Sign out").click();
   await button("Sign in").waitFor();
   console.log(

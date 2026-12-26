@@ -1,12 +1,12 @@
 # Twiggy Genie — Implementation Plan & Quality Tracker
 
-**Owner:** Prasad Sawant | **Competition:** AccioMatrix AI Engineer Build, Round 2 | **Updated:** 26 Dec 2026 (IST)
+**Owner:** Prasad Sawant | **Competition:** AccioMatrix AI Engineer Build, Round 2 | **Updated:** 27 Dec 2026 (IST)
 
 **Deadline:** 27 Dec 2026, 11:59 PM IST. Target submission by 9 PM IST. Live link must stay accessible through 31 Jan 2027. Solo project; AI assistance is allowed, but the owner must understand and review all shipped code.
 
 **Repository:** https://github.com/prasadsawant0602/Twiggy-Genie-Project
 
-**Current milestone:** Phase 5 verified locally. Owner reports Phase 4 commit d3fdee6 pushed, credentials rotated and Render backend deployment initiated. Public UI, deployment status, full evaluation, Cursor and quota checks remain unverified. Awaiting owner review.
+**Current milestone:** Phase 6 implemented locally on baseline d6f2f9a. Owner reports successful Phase 4 Render deployment. Combined public UI, live synchronization on Render, independent client checks, quota and Phase 7 evaluations remain pending.
 
 **Goal:** Deliver a reliable, presentable MCP-native food ordering platform, maximize the mandatory score, and prepare for a 20-minute technical walkthrough. Top 20 is a target, not a promised result.
 
@@ -237,12 +237,14 @@ users, profiles (address, city, coords, diet, allergens, budget, version), auth_
 
 ### P1 — Phase 6: Differentiation and real-time (2–3h if P0 stable)
 
-- [ ] SSE authenticated chat events and per-user cart/order events, version-aware reconciliation and reconnect. Event source is persisted server state, not frontend timers.
-- [ ] Demonstrate external MCP changes appearing in Genie; old preview invalidates.
-- [ ] Real tool trace (duration, error, outcome) and aggregate eval panel (real measurements only).
-- [ ] Deterministic meal ranking, bounded combination optimization for group quantities if time; never claim serving data that is absent.
-- [ ] Past delivered-order preference memory, revalidate current menu and profile.
-- [ ] Hinglish input; optional browser voice with fallback. Group/weather deferred unless all gates pass.
+- [x] Authenticated owner-scoped state SSE, versioned snapshots, automatic reconnect and hidden-tab pause.
+- [x] External HTTP MCP edit visible in Chrome without refresh. Prior preview disabled and stale approval rejected by backend.
+- [x] Actual MCP results, durations and guardrail counts in authenticated chat diagnostics. Reported model usage only.
+- [x] Deterministic bounded two-dish comparisons with quantities, budget, diet, allergens, ETA, heat, rating and variety.
+- [x] Owner-scoped delivered-order signals and repeat suggestions limited to eligible menu results.
+- [x] Live Hindi and Hinglish structured extraction and Hinglish simulated ordering. Controlled Chrome tests for dictation denial, unsupported speech and draft-only approval.
+- [ ] Physical microphone and audio playback verification. Public combined deployment and remote streaming smoke.
+- [ ] Aggregate competition evaluation metrics remain Phase 7 work. Group ordering and weather are excluded.
 
 **Gate:** feature works live; no regression to P0. Cut optional features if delayed.
 
@@ -311,7 +313,7 @@ Use pytest unit + API integration + PostgreSQL concurrency + official MCP integr
 | T31 | Gemini timeout/malformed output | Safe error or clarification, no order | Passed locally with mock intent and real MCP |
 | T32 | MCP tools/list and authentication | Eight tools discoverable, typed, bearer required | Passed locally with official SDK and MCP Inspector v2.20.0 |
 | T33 | External client live flow | Actual search/menu/cart/preview/place/track/cancel | Local official client passed. Deployed endpoint pending |
-| T34 | SSE reconnect, external cart edit | Snapshot reconciles, old quote invalid, no user leak | Pending |
+| T34 | SSE reconnect, external cart edit | Snapshot reconciles, old quote invalid, no user leak | Passed locally with SDK, HTTP MCP, owner isolation and Chrome reconnect tests |
 | T35 | 25+ dataset intent runs | Reproducible, independent measured oracle | Pending |
 | T36 | Production build/incognito | Signup/login/chat/quote/tracking works | Local Chrome production build passed. Public incognito pending |
 | T37 | No secrets | Staged files/history/logs/env example clean | Pending |
@@ -387,9 +389,11 @@ npm run build
 | 26 Dec 2026 | Phase 4 review | ruff check . and ruff format --check . passed (31 files). python -m pip check passed. Extended add_to_cart with versioned replacement and explicit prior-cap approval. Updated README, ARCHITECTURE and AI_USAGE_LOG. | Owner review pending. No commit, push or deployment. | N/A |
 | 26 Dec 2026 | Render preflight | Local Windows Python 3.11.4. pip check passed. Windows pip cross-target dry-run incorrectly applied Windows-only pywin32. uv 0.14.0 Linux x86-64 CPython 3.11.18 wheel resolution succeeded with 80 packages. alembic current 0003 (head), alembic check clean. Neon TLS active, 120 restaurants, 3000 dishes. | Linux resolution only. No Render deploy or migration performed. | N/A |
 | 26 Dec 2026 | Render regression | backend python -m pytest -q --tb=short passed 74 in 547.13s, 0 failures, 0 errors, 0 skips. Original 55 plus 19 preflight tests. ruff check . and ruff format --check . passed, 34 files. Source-only boot used environment credentials and an ephemeral port. Five /health requests caused zero database checkouts. No test schemas remained. | No live Gemini call during preflight. Phase 4 and preflight work remains uncommitted. | N/A |
-
 | 26 Dec 2026 | Phase 5 browser | Node 22.24.0 and npm 10.9.9. Locked ci with --legacy-peer-deps passed after peer resolver failure. npm run typecheck, lint and build passed after correcting logout typing. npm test passed 4. npm run test:browser passed 8 in 9.0s with controlled responses. | Local Chrome only. ESLint 9 deprecation warning. | N/A |
 | 26 Dec 2026 | Phase 5 integration | backend python -m pytest -q --tb=short passed 77 in 755.22s. Repeated tests/test_spa.py with dist installed, 3 passed in 9.36s. Initial tests/browser_smoke.py timed out opening cancellation during refresh. Disabled the premature order link and fixed composer positioning. Live Gemini, MCP and isolated PostgreSQL Chrome reruns passed in 49.64s and 50.66s with zero browser errors. Verified signup, profile edit, login, restored preview, placement, cancellation, mobile history and logout. | Git Bash syntax passed. Frontend source, build and screenshots had zero matches for two local secret values. Render Linux build and public verification pending. No commit, push or deployment. | N/A |
+| 27 Dec 2026 | Phase 6 backend | python -m pytest -q --tb=short --show-capture=no passed 81 in 681.61s. New tests cover authenticated SSE, owner isolation, SDK cart edit, missed revisions, stale approval, timed PLACED to ACCEPTED, later stages via isolated clock fixture, preference isolation, pairing, Jain and peanut exclusions and log field filtering. Listener disconnect test added after collection passed separately in 0.13s. Ruff checks passed. | Snapshot recovery, single worker. No migrations. | N/A |
+| 27 Dec 2026 | Phase 6 browser | npm run typecheck, lint and build passed. npm test passed 4. npm run test:browser passed 12 in 25.2s. python -m pytest -q -s tests/browser_smoke.py passed 1 in 81.58s with zero browser errors. External MCP changed ₹629 to ₹343 in the visible cart and disabled prior approval. | Two ambiguous selectors after adding diagnostics were corrected. Voice simulated, no hardware test. | N/A |
+| 27 Dec 2026 | Phase 6 languages | python -m pytest -q tests/live_languages.py passed 3 in 41.26s after correcting Hindi catalogue spelling. Live Hinglish order required explicit approval and was canceled. | Owner reports Phase 4 deployed. Public Phase 6, physical devices and Phase 7 pending. No commit, push or deploy. | N/A |
 
 Next update template:
 - Date/time IST:
@@ -413,4 +417,4 @@ Next update template:
 - [ ] Submission summary in <=600 characters accurately describes only shipped work.
 - [ ] Owner understands the code and is ready for 20-minute AI walkthrough.
 
-**Current implementation status:** Phase 5 locally verified with same-origin FastAPI and React. Public verification pending. Phase 6 has not started.
+**Current implementation status:** Phase 6 local verification. Public verification and Phase 7 await owner review.

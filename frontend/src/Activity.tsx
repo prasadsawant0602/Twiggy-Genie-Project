@@ -67,15 +67,55 @@ export function Timeline({ order: o }: { order: Order }) {
     </ol>
   );
 }
+export function Diagnostics({ turns }: { turns: Turn[] }) {
+  const events = turns.flatMap((t) => t.events);
+  const tools = events.filter((e) => e.event === "tool-completed");
+  const usage = events
+    .filter((e) => e.event === "model")
+    .flatMap((e) =>
+      typeof e.data.total_tokens === "number" ? [e.data.total_tokens] : [],
+    );
+  if (!events.length) return null;
+  return (
+    <details className="checks">
+      <summary>Chat diagnostics</summary>
+      <small>
+        {turns.length} loaded turns · {tools.length} tool results
+      </small>
+      <small>
+        {tools.reduce((sum, t) => sum + t.data.duration_ms, 0)} ms cumulative
+        tool time
+      </small>
+      <small>
+        {events.filter((e) => e.event === "guardrail").length} guardrail events
+      </small>
+      {usage.length > 0 && (
+        <small>
+          {usage.reduce((a, b) => a + b, 0)} tokens reported across{" "}
+          {usage.length} calls
+        </small>
+      )}
+    </details>
+  );
+}
 type Props = {
   turn: Turn;
+  recent: Order[];
   latest: boolean;
   busy: boolean;
   cart?: Cart;
   send: (s: string) => void;
   track: (id: string) => void;
 };
-export function Reply({ turn, latest, cart, send, track, busy }: Props) {
+export function Reply({
+  turn,
+  latest,
+  cart,
+  send,
+  track,
+  busy,
+  recent,
+}: Props) {
   const [, tick] = useState(0);
   const events = turn.events;
   const completion = events.find((e) => e.event === "completion")?.data.outcome;
@@ -185,6 +225,58 @@ export function Reply({ turn, latest, cart, send, track, busy }: Props) {
                 </div>
               </div>
             );
+          case "meals":
+            return (
+              <div key={i}>
+                {e.data.options.map((o, n) => (
+                  <section className="card meal" key={n}>
+                    <div className="row">
+                      <b className="eyebrow">{o.label}</b>
+                      <strong>{money(o.total)}</strong>
+                    </div>
+                    <h3>{o.items[0].restaurant_name}</h3>
+                    <small>
+                      {o.items[0].cuisine} · {o.rating}/5 average dish rating ·
+                      ~{o.eta_minutes} min
+                    </small>
+                    {o.items.map((item) => (
+                      <div key={item.dish_id}>
+                        {o.quantity} × {item.dish_name} · {money(item.price)}{" "}
+                        each
+                        <small>
+                          Spice {item.spice_level}/5 · Declared allergens ·{" "}
+                          {item.allergens.map(readable).join(", ") ||
+                            "none listed"}
+                        </small>
+                      </div>
+                    ))}
+                    <small>
+                      {money(e.data.cap - o.total)} left under{" "}
+                      {money(e.data.cap)}
+                    </small>
+                    {o.visits > 0 && (
+                      <small>
+                        {o.visits} delivered here · {o.cuisine_orders} in this
+                        cuisine
+                      </small>
+                    )}
+                    {o.repeated.length > 0 && (
+                      <small>Order again · {o.repeated.join(", ")}</small>
+                    )}
+                    {latest &&
+                      completion === "meals" &&
+                      !cart?.items.length && (
+                        <button
+                          className="outlineBtn"
+                          onClick={() => send("add meal " + (n + 1))}
+                        >
+                          Add pair & preview
+                        </button>
+                      )}
+                  </section>
+                ))}
+              </div>
+            );
           case "preview":
             return (
               <div key={i} className="card">
@@ -207,7 +299,14 @@ export function Reply({ turn, latest, cart, send, track, busy }: Props) {
                 disabled={busy}
                 onClick={() => track(e.data.order_id)}
               >
-                Simulated · {readable(e.data.status)}{" "}
+                Simulated ·{" "}
+                {readable(
+                  recent.find(
+                    (r) =>
+                      r.order_id === e.data.order_id &&
+                      r.history.length >= e.data.history.length,
+                  )?.status ?? e.data.status,
+                )}{" "}
                 <span className="link">View order</span>
               </button>
             );

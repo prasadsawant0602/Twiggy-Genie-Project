@@ -133,8 +133,12 @@ def login(data: Credentials, db: DB) -> Token:
 
 @router.post("/auth/logout", status_code=204)
 def logout(db: DB, current: Current):
+    from .events import changed
+
+    owner = current.user_id
     current.revoked_at = datetime.now(UTC)
     db.commit()
+    changed(owner)
 
 
 def view(row: Profile) -> ProfileView:
@@ -168,6 +172,10 @@ def update(data: Changes, db: DB, current: Current) -> ProfileView:
     if data.allergens is not None:
         row.allergens = data.allergens
     row.version += 1
+    from .events import changed
+
+    owner = current.user_id
     result = view(row)
     db.commit()
+    changed(owner)
     return result

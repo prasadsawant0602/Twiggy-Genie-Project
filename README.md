@@ -240,6 +240,22 @@ Create a profile with a synthetic address. Try “Suggest a vegetarian lunch”,
 
 Run `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd test`, `npm.cmd run build` and `npm.cmd run test:browser` in frontend. The last command needs installed Chrome and a free port 4173. Playwright uses controlled responses for edge cases. From backend run `python -m pytest -q` in the activated environment. After building, `python -m pytest -q -s tests/browser_smoke.py` opts into a live Gemini request and a temporary PostgreSQL schema with the authorized local catalogue. This requires Node on PATH and Chrome. It writes screenshots to docs/screenshots and removes its own schema through the existing fixture. It never resets the seeded catalogue.
 
+## Phase 6 demo
+
+1. With an empty cart choose **Compare two-dish meals** or ask “Suggest a mild two-dish combo under ₹800 within 45 minutes”. Quantity means copies of each dish. The planner compares prices and estimates from the current menu. Named multi-dish requests and unequal quantities may require clarification. It never assumes portion sizes.
+2. Choose **Add pair & preview**. Review the cart checks, declared allergens, simulated ETA and total. No ingredient declaration establishes real-world cross-contact safety. Past picks use only matching delivered order history.
+3. While the page is visible, edit this account's cart with a separately authenticated MCP client. Look for the revised quantities and **Request fresh preview**. An evaluator token creates a different account, so it cannot change this cart. [External edit evidence](docs/screenshots/external-change.png).
+4. Approve a fresh quote to track simulated status. **Chat diagnostics** summarizes the currently loaded turns. The order history refresh control still works independently.
+5. Try “Mujhe 500 rupaye ke andar veg dosa dikhao, bina moongfali ke.” The optional Dictate control supports English (India) and Hindi where browser recognition is available. Review the editable draft before sending. Read reply uses browser speech synthesis. Use a secure context and avoid sensitive content because browser speech services may process audio online. Typing always works.
+
+GET /api/events provides authenticated current-state snapshots. The implementation combines in-process post-commit notifications, scheduled order checks and up to one minute between reconciliation reads while visible. Reconnection takes a fresh snapshot. No continuous polling from hidden tabs is required. See [architecture](ARCHITECTURE.md) for limits and timing.
+
+From backend with the virtual environment activated, run `python -m pytest -q tests/test_phase6.py` for isolated MCP, SSE, ranking and logging checks. `python -m pytest -q tests/live_languages.py` opts into three live model calls including an isolated simulated Hinglish checkout. The browser smoke also compares meals and edits a pending cart through a second MCP HTTP client. It uses the existing synthetic test account and updates screenshots.
+
+### Local Phase 6 evidence
+
+[Mobile meal comparison](docs/screenshots/meal-mobile.png) and [external MCP edit](docs/screenshots/external-change.png) show a ₹629 Chaat Hub 1 pair and a ₹343 remaining cart after removing the ₹286 item. The prior quote stayed visible as history and could no longer be approved. The final production Chrome scenario passed in 81.58 seconds with zero browser errors. Controlled Playwright tests passed 12 in 25.2 seconds. Vitest passed four. Three opt-in live language checks passed in 41.26 seconds. These are local checks with isolated accounts. See plan.md for regression runs and pending verification.
+
 ## Render migration from backend-only to same-origin UI
 
 Edit the existing native Python [Render web service](https://render.com/docs/deploy-fastapi). Keep its hostname, database and secrets. After review, ensure the selected remote revision includes the frontend, lockfile and build script. Clear the previous backend [root directory](https://render.com/docs/monorepo-support) and any backend-only build filter. The build needs the full repository. Public Phase 5 verification remains pending.
@@ -291,4 +307,4 @@ Public POST bodies for eval tokens, authentication and chat are capped at 16 KiB
 
 The in-memory counters reset on restart and are separate per worker. The recommended command ignores forwarded client IP headers to avoid spoofing. Clients behind a shared proxy may share a peer limit. Use additional ingress controls for distributed abuse. The API still requires no prior authentication for the evaluator endpoint.
 
-Run `python -m pytest -q tests/test_preflight.py` from backend for configuration and source-only boot checks. Local execution used Windows Python 3.11.4. A Linux x86-64 CPython 3.11.18 wheel resolution with uv succeeded. Actual Render build, TLS ingress, cold starts, public MCP and SSE remain untested. See [Render Python version selection](https://render.com/docs/python-version).
+The owner reports Phase 4 deployed. Phase 6 needs the combined build above, one instance and one worker. Keep the same database, revision 0003, secrets and hostname. No new service or migration is required. Ensure the proxy forwards Authorization and streams /api/events and /api/chat without buffering. Verify reconnect, background tab behavior, public MCP edits and cold starts after owner deployment. See [Render Python version selection](https://render.com/docs/python-version).

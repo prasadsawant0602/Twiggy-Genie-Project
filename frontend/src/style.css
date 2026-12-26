@@ -1,4 +1,65 @@
 @import "tailwindcss";
+.voice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 7px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.voice select {
+  font-size: 0.8rem;
+  padding: 4px;
+  width: auto;
+  margin: 0;
+}
+.voice button {
+  min-height: 32px;
+  gap: 4px;
+}
+.voice span:empty {
+  display: none;
+}
+@media (max-height: 830px) {
+  .welcome img {
+    width: 65px !important;
+    height: 65px !important;
+  }
+  .welcome h1 {
+    font-size: 2.3rem;
+  }
+  .welcome p {
+    margin-bottom: 10px;
+  }
+}
+.meal,
+.checks {
+  display: grid;
+  gap: 9px;
+}
+.checks {
+  background: #eff5ea;
+  border-radius: 14px;
+  padding: 14px;
+  font-size: 0.87rem;
+}
+.checks b,
+.orderNotice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #285d47;
+}
+.orderNotice {
+  justify-content: center;
+  background: #eff5ea;
+  padding: 9px;
+  font-size: 0.87rem;
+}
+.bag > * {
+  flex-shrink: 0;
+}
 :root {
   --accent: #bb411c;
   --line: #e7ded3;

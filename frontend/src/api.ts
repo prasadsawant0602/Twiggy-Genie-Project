@@ -1,4 +1,5 @@
 export type Profile = {
+  version?: number;
   city: string;
   address: string;
   budget: number;
@@ -36,7 +37,31 @@ export type Candidate = {
   veg_type: string;
   spice_level: number;
 };
+export type Snapshot = {
+  cart: Cart;
+  checks: null | {
+    diet: string;
+    exclusions: string[];
+    open: boolean;
+    remaining: number | null;
+    max_eta: number | null;
+  };
+  orders: Order[];
+};
+export type Meal = {
+  items: (Candidate & { cuisine: string })[];
+  quantity: number;
+  total: number;
+  eta_minutes: number;
+  rating: number;
+  repeated: string[];
+  visits: number;
+  cuisine_orders: number;
+  label: string;
+};
 export type Frame =
+  | { event: "model"; data: { total_tokens?: number | null } }
+  | { event: "meals"; data: { options: Meal[]; cap: number } }
   | { event: "conversation"; data: { conversation_id: string } }
   | { event: "message"; data: { text: string } }
   | { event: "tool-start"; data: { index: number; name: string } }
@@ -78,6 +103,7 @@ export function client(token: string, expire: () => void) {
     path: string,
     body?: object,
     method = body ? "POST" : "GET",
+    signal?: AbortSignal,
   ) {
     const headers = new Headers();
     if (token) headers.set("Authorization", "Bearer " + token);
@@ -88,7 +114,7 @@ export function client(token: string, expire: () => void) {
       method,
       redirect: "error",
       cache: "no-store",
-      signal: AbortSignal.timeout(150000),
+      signal: signal ?? AbortSignal.timeout(150000),
     });
     if (!res.ok) {
       if (res.status === 401 && token) expire();
@@ -98,6 +124,7 @@ export function client(token: string, expire: () => void) {
   }
   return {
     request,
+    expire,
     async json<T>(path: string, body?: object, method?: string): Promise<T> {
       const r = await request(path, body, method);
       return r.json();
@@ -109,16 +136,28 @@ export async function stream(
   response: Response,
   receive: (event: Frame) => void,
 ) {
+  let complete = false;
+  await parseEvents(response, (event, data) => {
+    receive({ event, data } as Frame);
+    if (event === "completion") complete = true;
+  });
+  if (!complete) throw Error(problem(500, true));
+}
+export async function parseEvents(
+  response: Response,
+  receive: (event: string, data: unknown) => void,
+  heartbeat?: () => void,
+) {
   if (
     !response.body ||
     !response.headers.get("content-type")?.includes("text/event-stream")
   )
     throw Error(problem(500, true));
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "",
-    complete = false;
+  let buffer = "";
   for (;;) {
     const { value, done } = await reader.read();
+    heartbeat?.();
     buffer += value ?? "";
     const blocks = buffer.split(/\r?\n\r?\n/);
     buffer = done ? "" : blocks.pop()!;
@@ -135,12 +174,11 @@ export async function stream(
           .map((s) => s.slice(5))
           .join("\n"),
       );
-      receive({ event, data } as Frame);
-      if (event === "completion") complete = true;
+      receive(event, data);
     }
     if (done) break;
   }
-  if (!complete) throw Error(problem(500, true));
+  reader.releaseLock();
 }
 export function invalid(p: Preview, c?: Cart) {
   return (

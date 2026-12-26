@@ -1,9 +1,11 @@
 """Stateless SDK adapter. All pricing, eligibility and writes live in Phase 2."""
 
 import json
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from uuid import UUID
+from time import perf_counter
+from uuid import UUID, uuid4
 
 from anyio import to_thread
 from mcp import types
@@ -163,6 +165,7 @@ def build_server(sessions):
     # Validate with Pydantic ourselves so invalid arguments never appear in SDK errors.
     @server.call_tool(validate_input=False)
     async def call(name, arguments):
+        start = perf_counter()
         try:
             owner = server.request_context.request.scope["twiggy_owner"]
             result = await to_thread.run_sync(invoke, sessions, owner, name, arguments)
@@ -170,6 +173,17 @@ def build_server(sessions):
         except Exception:  # noqa: BLE001 - shield SDK's default exception-to-text handler
             result = Failure(code="INTERNAL_ERROR")
             payload = result.model_dump()
+        logging.getLogger("uvicorn.error").info(
+            json.dumps(
+                {
+                    "event": "mcp",
+                    "request_id": str(uuid4()),
+                    "name": name if name in TOOLS else "unknown",
+                    "duration_ms": round(1000 * (perf_counter() - start)),
+                    "outcome": payload.get("code", "OK"),
+                }
+            )
+        )
         return types.CallToolResult(
             isError=isinstance(result, Failure),
             structuredContent=payload,

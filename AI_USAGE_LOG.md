@@ -40,3 +40,13 @@ Codex reviewed the existing working tree and Render configuration. It added prod
 Codex reviewed the existing contracts and implemented the React client, owner-scoped conversation listing, FastAPI asset serving, Render build script, tests and documentation. Image generation produced the decorative meal photograph in frontend/src/feast.jpg. It does not represent an offered dish. The four screenshots in docs/screenshots are actual local Chrome captures.
 
 Tests used controlled responses for edge cases and a separate live check with synthetic signup data, Gemini intent extraction, the official MCP client and an isolated seeded PostgreSQL schema. The initial live check exposed an order-link race during refresh. Two reruns passed after correction, including cancellation and mobile history. The final counts were 77 backend tests, four frontend unit tests, eight controlled Chrome tests and one opt-in live browser scenario. Public deployment and real-device review remain with the owner. No dataset changes, database reset, commit, push or deployment.
+
+## Phase 6 on 27 Dec 2026
+
+Codex inspected the existing plan, service, tests and browser code. It added authenticated state streaming, bounded catalogue pair ranking, delivered-order signals, cart checks, optional browser speech controls and allowlisted diagnostics. No repository AGENTS.md was found. The owner reports Phase 4 deployed successfully. Work here was local.
+
+Live model checks used synthetic Hindi and Hinglish text. The first Hindi result retained the Devanagari dish name, which could not match English catalogue names. The search instruction now requests transliteration and keeps exact-name checks on explicit mutations. All three opt-in language cases subsequently passed in 41.26 seconds. The Hinglish scenario separately approved and canceled a simulation. Real microphone hardware and speech output were not tested.
+
+The first mobile comparison highlighted two desserts. We added a transparent name-based variety penalty and a regression check. Adding chat diagnostics made two Playwright selectors ambiguous. Scoping assertions to the article and cart fixed the checks. The final Chrome run passed 12 controlled tests. The live smoke passed in 81.58 seconds with no browser errors. Its second HTTP client removed the ₹286 Medu Vada from a ₹629 preview. The browser reflected ₹343 and requested a fresh preview. Screenshots use synthetic user data and real local catalogue results.
+
+No new service, migration, credentials, deployment, commit or push. Competition-wide evaluation remains separate.

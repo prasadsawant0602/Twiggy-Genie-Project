@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .auth import DB, router
 from .chat import router as chat_router
+from .events import router as event_router
 from .limits import PublicLimits
 from .mcp_transport import MCPGateway, lifespan
 from .models import Dish, Restaurant
@@ -20,6 +21,7 @@ app.router.add_route("/mcp", MCPGateway(), name="mcp")
 app.include_router(router)
 app.include_router(commerce_router)
 app.include_router(chat_router)
+app.include_router(event_router)
 app.add_middleware(PublicLimits)
 
 

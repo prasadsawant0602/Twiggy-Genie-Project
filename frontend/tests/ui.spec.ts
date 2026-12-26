@@ -19,9 +19,30 @@ const button = (p: Page, name: string) =>
 async function mock(p: Page, mode = "") {
   const sent: string[] = [];
   let expired = false;
+  let attempts = 0;
   await p.route("**/api/**", async (r) => {
     const path = new URL(r.request().url()).pathname.slice(5);
     if (expired || mode === "login") return r.fulfill({ status: 401 });
+    if (path === "events" && mode === "reconnect") {
+      attempts++;
+      const cart = {
+        ...quote,
+        cart_version: attempts === 2 ? 4 : 3,
+        total: attempts === 2 ? 2300 : 2200,
+      };
+      return r.fulfill({
+        contentType: "text/event-stream",
+        body:
+          "event: state\ndata: " +
+          JSON.stringify({ cart, checks: null, orders: [] }) +
+          "\n\n",
+      });
+    }
+    if (path === "events")
+      return r.fulfill({
+        contentType: "text/event-stream",
+        body: ": heartbeat\n\n",
+      });
     if (path === "chat" && r.request().method() === "POST") {
       sent.push(r.request().postDataJSON().message);
       const n = sent.length;
@@ -92,6 +113,84 @@ async function mock(p: Page, mode = "") {
     },
   };
 }
+test("automatic reconnect restores a missed revision and ignores older snapshots", async ({
+  page: p,
+}) => {
+  let connections = 0;
+  p.on("request", (req) => {
+    if (req.url().endsWith("/api/events")) connections++;
+  });
+  await mock(p, "reconnect");
+  await expect(p.locator(".right")).toContainText("₹2,300", { timeout: 10000 });
+  await expect.poll(() => connections).toBeGreaterThanOrEqual(3);
+  await expect(p.locator(".right")).toContainText("₹2,300");
+  await p.evaluate(() => {
+    Object.defineProperty(document, "hidden", {
+      value: true,
+      configurable: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  const hidden = connections;
+  await p.waitForTimeout(1500);
+  expect(connections).toBe(hidden);
+  await p.evaluate(() => {
+    Object.defineProperty(document, "hidden", { value: false });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => connections).toBeGreaterThan(hidden);
+});
+test("microphone permission denial leaves composer enabled", async ({
+  page: p,
+}) => {
+  await p.addInitScript(() =>
+    Object.defineProperty(window, "SpeechRecognition", {
+      value: class {
+        onerror!: (e: unknown) => void;
+        onend!: () => void;
+        start() {
+          this.onerror({ error: "not-allowed" });
+          this.onend();
+        }
+      },
+    }),
+  );
+  await mock(p);
+  await button(p, "Dictate").click();
+  await expect(p.locator(".voice")).toContainText("Microphone blocked");
+  await expect(p.getByLabel("Message Genie")).toBeEditable();
+});
+test("unsupported voice keeps text input usable", async ({ page: p }) => {
+  await p.addInitScript(() => {
+    Object.defineProperty(window, "SpeechRecognition", { value: undefined });
+    Object.defineProperty(window, "webkitSpeechRecognition", {
+      value: undefined,
+    });
+  });
+  await mock(p);
+  await button(p, "Dictate").click();
+  await expect(p.locator(".voice")).toContainText("unavailable");
+  await p.getByLabel("Message Genie").fill("dosa");
+  await expect(button(p, "Send message")).toBeEnabled();
+});
+test("dictated approvals stay in the draft", async ({ page: p }) => {
+  await p.addInitScript(() =>
+    Object.defineProperty(window, "SpeechRecognition", {
+      value: class {
+        onresult!: (e: unknown) => void;
+        onend!: () => void;
+        start() {
+          this.onresult({ results: [[{ transcript: "yes" }]] });
+          this.onend();
+        }
+      },
+    }),
+  );
+  const { sent } = await mock(p);
+  await button(p, "Dictate").click();
+  await expect(p.getByLabel("Message Genie")).toHaveValue("yes");
+  expect(sent).toHaveLength(0);
+});
 test("invalid login", async ({ page: p }) => {
   await mock(p, "login");
   await expect(p.getByRole("alert")).toContainText("password");
@@ -152,7 +251,10 @@ test("failed tool, guardrail and conversation restore", async ({ page: p }) => {
   await mock(p, "failure");
   await p.locator(".welcome button").first().click();
   await expect(p.locator(".bad").last()).toContainText("transport error");
-  await p.locator("summary").click();
+  await p.locator("article summary").click();
+  await p.getByText("Chat diagnostics").click();
+  await expect(p.locator("nav details")).toContainText("45 ms cumulative tool time");
+  await expect(p.locator("nav details")).toContainText("1 guardrail events");
   await expect(p.locator(".tool")).toContainText("45 ms");
   await expect(p.locator("body")).not.toContainText("never show");
   await p.reload();

@@ -281,6 +281,9 @@ def edit_cart(db, owner, edit: Mutation | Replacement):
     )
     write_cart(db, cart, lines, snapshot["constraints"])
     snapshot["cart_version"] = cart.version
+    from .events import changed
+
     result = basket(snapshot)
     db.commit()
+    changed(owner)
     return result

@@ -27,9 +27,18 @@ import {
   type Profile,
   type Turn,
 } from "./api";
-import { Summary, Timeline, Reply, readable, money } from "./Activity";
+import {
+  Summary,
+  Timeline,
+  Reply,
+  readable,
+  money,
+  Diagnostics,
+} from "./Activity";
 import { Fields, Logo, preferences } from "./Profile";
 import feast from "./feast.jpg";
+import { Voice } from "./Voice";
+import { useLive, newer, latestOrder, Checks } from "./Live";
 
 function Drawer({
   children,
@@ -59,7 +68,7 @@ function Drawer({
   );
 }
 const starters = [
-  { icon: Soup, text: "Suggest a comforting dinner" },
+  { icon: Soup, text: "Compare two-dish meals" },
   { icon: Wallet, text: "Find lunch under ₹400" },
   { icon: Clock3, text: "What can arrive in 30 minutes?" },
 ];
@@ -73,15 +82,32 @@ export default function Workspace({
   end: (message: string) => void;
 }) {
   const [profile, update] = useState<Profile>(),
-    [cart, sync] = useState<Cart>(),
+    [localCart, sync] = useState<Cart>(),
     [threads, list] = useState<Thread[]>([]),
     [turns, display] = useState<Turn[]>([]);
   const [cid, select] = useState(sessionStorage.getItem("thread") ?? "");
   const [busy, wait] = useState(true),
     [error, warn] = useState(""),
     [panel, open] = useState<Panel>();
-  const [orders, history] = useState<Order[]>([]),
-    [order, detail] = useState<Order>();
+  const [page, history] = useState<Order[]>([]),
+    [selected, detail] = useState<Order>();
+  const { state, connected } = useLive(api);
+  const cart = state ? newer(localCart, state.cart) : localCart;
+  const recent = state?.orders ?? [];
+  const order = selected ? latestOrder(selected, recent) : recent[0];
+  const orders = [
+    ...recent.filter((r) => !page.some((o) => o.order_id === r.order_id)),
+    ...page.map((o) => latestOrder(o, recent)),
+  ];
+  const remoteVersion = state?.cart.profile_version;
+  useEffect(() => {
+    if (remoteVersion && profile?.version && remoteVersion > profile.version) {
+      api
+        .json<Profile>("profile")
+        .then(update)
+        .catch((e) => warn(safeError(e)));
+    }
+  }, [api, remoteVersion, profile?.version]);
   const [hasMore, setHasMore] = useState(false);
   const [draft, write] = useState("");
   const scroller = useRef<HTMLDivElement>(null);
@@ -132,8 +158,8 @@ export default function Workspace({
     });
   }
   async function refresh() {
-    sync(undefined);
-    sync(await api.json<Cart>("cart"));
+    const fresh = await api.json<Cart>("cart");
+    sync((previous) => newer(previous, fresh));
   }
   function send(text: string) {
     if (!text.trim()) return;
@@ -189,10 +215,10 @@ export default function Workspace({
   function past(more = false) {
     run(async () => {
       const rows = await api.json<Order[]>(
-        "orders?limit=26&offset=" + (more ? orders.length : 0),
+        "orders?limit=26&offset=" + (more ? page.length : 0),
       );
       setHasMore(rows.length > 25);
-      history([...(more ? orders : []), ...rows.slice(0, 25)]);
+      history([...(more ? page : []), ...rows.slice(0, 25)]);
       open("Orders");
     });
   }
@@ -248,6 +274,7 @@ export default function Workspace({
           <p>Your chats will appear here.</p>
         )}
       </div>
+      <Diagnostics turns={turns} />
       <button disabled={busy} onClick={() => open("Profile")}>
         <UserRound />
         Profile
@@ -289,6 +316,7 @@ export default function Workspace({
       ) : cart.items.length || cart.code ? (
         <>
           <Summary cart={cart} />
+          <Checks cart={cart} state={state} />
           <button
             disabled={busy || !!cart.code}
             className="primary"
@@ -319,6 +347,9 @@ export default function Workspace({
       )}
       <div className="foot">
         <b>Simulated ordering</b>
+        <small role="status">
+          {connected ? "Live updates connected" : "Reconnecting to updates…"}
+        </small>
         <p>No payments or real deliveries.</p>
       </div>
     </div>
@@ -351,6 +382,17 @@ export default function Workspace({
             {cart?.items.length}
           </button>
         </header>
+        {recent[0] && (
+          <button
+            className="orderNotice"
+            disabled={busy}
+            aria-live="polite"
+            onClick={() => track(recent[0].order_id)}
+          >
+            Simulated · {recent[0].quote.restaurant_name} ·{" "}
+            {readable(recent[0].status)} <ArrowUpRight size={16} />
+          </button>
+        )}
         <div className="scroll" ref={scroller}>
           <div className="inner">
             {!turns.length && !busy && (
@@ -376,6 +418,7 @@ export default function Workspace({
               <Reply
                 key={turn.client_message_id}
                 turn={turn}
+                recent={recent}
                 busy={busy}
                 latest={!busy && i === turns.length - 1}
                 cart={cart}
@@ -392,6 +435,14 @@ export default function Workspace({
         </div>
         <footer>
           {!panel && alert}
+          <Voice
+            draft={draft}
+            write={write}
+            busy={busy}
+            reply={
+              turns.at(-1)?.events.find((e) => e.event === "message")?.data.text
+            }
+          />
           <form
             onSubmit={(e) => {
               e.preventDefault();
