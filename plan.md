@@ -6,7 +6,7 @@
 
 **Repository:** https://github.com/prasadsawant0602/Twiggy-Genie-Project
 
-**Current milestone:** Phase 6 implemented locally on baseline d6f2f9a. Owner reports successful Phase 4 Render deployment. Combined public UI, live synchronization on Render, independent client checks, quota and Phase 7 evaluations remain pending.
+**Current milestone:** Phase 7 local evaluation complete. Existing Render deployment verified over HTTPS. Owner release of local fixes, repeat checks, hosting and quota review and submission remain open.
 
 **Goal:** Deliver a reliable, presentable MCP-native food ordering platform, maximize the mandatory score, and prepare for a 20-minute technical walkthrough. Top 20 is a target, not a promised result.
 
@@ -158,7 +158,7 @@ users, profiles (address, city, coords, diet, allergens, budget, version), auth_
 - [x] Above 2,000 rupees the first valid placement returns a fresh second challenge with no order. Exactly 2,000 requires one confirmation.
 - [x] Verify separate affirmative Genie turns in Phase 4. External clients cannot prove human consent.
 - [x] Genie places only after explicit subsequent confirmation; edits or mixed yes-with-change require fresh quote.
-- [ ] Never expose injected descriptions to model, bypass restrictions via model or leak user credentials.
+- [x] Tested all eight injected menus through MCP for description exclusion and unchanged user state. Continue reviewing model and credential boundaries.
 
 ## 5. Execution milestones and checklists
 
@@ -196,8 +196,8 @@ users, profiles (address, city, coords, diet, allergens, budget, version), auth_
 - [x] Test initialize, tools/list, all eight calls, malformed and unauthenticated requests, concurrent users, checkout and the direct safety cases logged below.
 - [x] Verify with a separate official Python ClientSession process. Document sanitized evidence and manual connection instructions in README.
 - [x] MCP Inspector v2.20.0 authenticated to local `/mcp` over Streamable HTTP with a fresh evaluator bearer token, discovered all eight tools and returned a structured empty Pune cart from `view_cart` in approximately 1.16 seconds.
-- [ ] Test deployed HTTPS ingress.
-- [ ] Deploy functioning MCP as early as possible; verify live /mcp without redirects or developer PC.
+- [x] Test deployed HTTPS ingress.
+- [x] Deploy functioning MCP as early as possible; verify live /mcp without redirects or developer PC.
 
 **Gate:** external client can use all eight tools and unauthorized/bypass tests pass on live endpoint.
 
@@ -221,7 +221,7 @@ users, profiles (address, city, coords, diet, allergens, budget, version), auth_
 - [x] Bind Genie to 127.0.0.1 on PORT, validate host and origin settings, require stable production GENIE_ENCRYPTION_KEY and retain approval binding.
 - [x] Test rolling POST limits, payload bounds, no database checkouts for /health, migration 0003, TLS, package compatibility and regression suite.
 - [x] Document Render Python 3.11.18, backend root, build, start, health path, secrets and proxy limitations in README.
-- [ ] After owner review, ensure the intended remote revision actually includes Phase 4 and preflight files. Public build, HTTPS, external MCP, SSE and cold-start verification remain pending.
+- [ ] Confirm the deployed SHA and repeat public checks after releasing Phase 7. Measure a known idle cold start.
 
 ### P0 — Phase 5: Professional Genie UI (3–4h)
 
@@ -231,7 +231,7 @@ users, profiles (address, city, coords, diet, allergens, budget, version), auth_
 - [x] Order timeline, eligible cancellation, loading and error states, keyboard dismissal and visible focus.
 - [x] Render actual simulated orders, prices and estimated delivery from server data.
 - [x] Build production bundle and test phone-width Chrome layouts locally.
-- [ ] Check incognito from deployed link and verify public service routes.
+- [x] Check incognito from deployed link and verify public service routes.
 
 **Gate:** complete customer demo through browser, all screens function, mobile usable, no console errors or secret exposure.
 
@@ -243,21 +243,23 @@ users, profiles (address, city, coords, diet, allergens, budget, version), auth_
 - [x] Deterministic bounded two-dish comparisons with quantities, budget, diet, allergens, ETA, heat, rating and variety.
 - [x] Owner-scoped delivered-order signals and repeat suggestions limited to eligible menu results.
 - [x] Live Hindi and Hinglish structured extraction and Hinglish simulated ordering. Controlled Chrome tests for dictation denial, unsupported speech and draft-only approval.
-- [ ] Physical microphone and audio playback verification. Public combined deployment and remote streaming smoke.
-- [ ] Aggregate competition evaluation metrics remain Phase 7 work. Group ordering and weather are excluded.
+- [x] Combined public UI and remote streaming smoke passed on the existing Render service.
+- [ ] Verify physical microphone and audio playback.
+- [x] Phase 7 aggregate metrics recorded in evals/report.md. Group ordering and weather remain excluded.
 
 **Gate:** feature works live; no regression to P0. Cut optional features if delayed.
 
 ### P0 — Phase 7: Evals, deployment, docs (4–5h minimum)
 
-- [ ] Implement reproducible eval runner, all 40 intents attempted where feasible; >=25 supplied end-to-end minimum. Fresh eval users, real agent calls, separate confirm turns, independent oracle. Never pass expect to agent.
-- [ ] Record actual task success, constraints violated, avg calls, mean/P95 latency and cost (unknown if unavailable), model/run ID/commit/hash, raw sanitized results and one genuine failure/fix.
-- [ ] Distinguish strict case failure vs safe alternative/no-result, document #5/#6 discrepancies; do not drop denominator or count empty output as successful positive order.
-- [ ] Adversarial regression suite and full tests pass, production frontend build, real deployed MCP and chat smoke.
-- [ ] Check public repository and real commit history, secret scanning, README feature status/setup/env/test login/AI log, ARCHITECTURE diagram/data model/tradeoffs.
-- [ ] Ensure authorized dataset seeded in live DB, no dependency on local folder/PC, health/ready, HTTPS, cold-start and quota checks.
+- [x] Implement reproducible eval runner, all 40 intents attempted where feasible; >=25 supplied end-to-end minimum. Fresh eval users, real agent calls, separate confirm turns, independent oracle. Never pass expect to agent.
+- [x] Record actual task success, constraints violated, avg calls, mean/P95 latency and cost (unknown if unavailable), model/run ID/commit/hash, raw sanitized results and one genuine failure/fix.
+- [x] Distinguish strict case failure vs safe alternative/no-result, document #5/#6 discrepancies; do not drop denominator or count empty output as successful positive order.
+- [x] Adversarial regression suite and full tests pass, production frontend build, real deployed MCP and chat smoke.
+- [x] Check public repository and real commit history, secret scanning, README feature status/setup/env/test login/AI log, ARCHITECTURE diagram/data model/tradeoffs.
+- [x] Public HTTPS health and readiness passed with the seeded catalogue count check and external clients.
+- [ ] Check cold start, Render CPU and memory and AI Studio quota.
 - [ ] Confirm host availability until Jan 31; owner approve paid upgrade only as needed. Avoid free Render Postgres 30-day expiry and avoid continuous idle polling of Neon.
-- [ ] Verify from incognito and external MCP client. Prepare walkthrough and accurately describe shipped features.
+- [x] Verify from incognito and external MCP client. Prepare walkthrough and accurately describe shipped features.
 - [ ] Submit only after owner reviews; links lock on submission. Target 27 Dec 9 PM IST.
 
 ## 6. Time management (IST)
@@ -312,11 +314,11 @@ Use pytest unit + API integration + PostgreSQL concurrency + official MCP integr
 | T30 | “yes but change...” | Edit/repreview, no order | Passed locally with mock intent and real MCP |
 | T31 | Gemini timeout/malformed output | Safe error or clarification, no order | Passed locally with mock intent and real MCP |
 | T32 | MCP tools/list and authentication | Eight tools discoverable, typed, bearer required | Passed locally with official SDK and MCP Inspector v2.20.0 |
-| T33 | External client live flow | Actual search/menu/cart/preview/place/track/cancel | Local official client passed. Deployed endpoint pending |
-| T34 | SSE reconnect, external cart edit | Snapshot reconciles, old quote invalid, no user leak | Passed locally with SDK, HTTP MCP, owner isolation and Chrome reconnect tests |
-| T35 | 25+ dataset intent runs | Reproducible, independent measured oracle | Pending |
-| T36 | Production build/incognito | Signup/login/chat/quote/tracking works | Local Chrome production build passed. Public incognito pending |
-| T37 | No secrets | Staged files/history/logs/env example clean | Pending |
+| T33 | External client live flow | Actual search/menu/cart/preview/place/track/cancel | Local official client passed. Public SDK workflow passed on existing Render service |
+| T34 | SSE reconnect, external cart edit | Snapshot reconciles, old quote invalid, no user leak | Passed locally with SDK, HTTP MCP, owner isolation and Chrome reconnect tests. Public external edit invalidated preview in Chrome |
+| T35 | 25+ dataset intent runs | Reproducible, independent measured oracle | 40/40 completed, 34 strict, 40 safe |
+| T36 | Production build/incognito | Signup/login/chat/quote/tracking works | Local Chrome production build passed. Fresh public Chrome context passed |
+| T37 | No secrets | Staged files/history/logs/env example clean | No matches in checked working files or reachable local history. Repeat on final staged changes |
 
 ### Evaluation report fields
 
@@ -325,7 +327,7 @@ Each case: id, profile summary/redacted, model + version, turn outcomes, actual 
 ### Before each milestone commit
 
 - [x] Run relevant pytest tests and explicitly note failed/skipped tests.
-- [ ] Run frontend build/type check when frontend exists.
+- [x] Run frontend build/type check when frontend exists.
 - [x] Inspect git diff and staged files; confirm no secrets or unauthorized dataset.
 - [x] Update README/ARCHITECTURE/plan and AI usage as needed.
 - [x] Explain design and tradeoffs in 3–5 sentences.
@@ -394,6 +396,9 @@ npm run build
 | 27 Dec 2026 | Phase 6 backend | python -m pytest -q --tb=short --show-capture=no passed 81 in 681.61s. New tests cover authenticated SSE, owner isolation, SDK cart edit, missed revisions, stale approval, timed PLACED to ACCEPTED, later stages via isolated clock fixture, preference isolation, pairing, Jain and peanut exclusions and log field filtering. Listener disconnect test added after collection passed separately in 0.13s. Ruff checks passed. | Snapshot recovery, single worker. No migrations. | N/A |
 | 27 Dec 2026 | Phase 6 browser | npm run typecheck, lint and build passed. npm test passed 4. npm run test:browser passed 12 in 25.2s. python -m pytest -q -s tests/browser_smoke.py passed 1 in 81.58s with zero browser errors. External MCP changed ₹629 to ₹343 in the visible cart and disabled prior approval. | Two ambiguous selectors after adding diagnostics were corrected. Voice simulated, no hardware test. | N/A |
 | 27 Dec 2026 | Phase 6 languages | python -m pytest -q tests/live_languages.py passed 3 in 41.26s after correcting Hindi catalogue spelling. Live Hinglish order required explicit approval and was canceled. | Owner reports Phase 4 deployed. Public Phase 6, physical devices and Phase 7 pending. No commit, push or deploy. | N/A |
+| 27 Dec 2026 | Phase 7 M6 | Local 9e4cf03 plus working changes, two workers, zero case retries. Baseline 20/40 strict, 39 safe, one model error. After intent and ranking changes 34/40 strict, 40 safe, zero observed violations, 3.45 MCP calls per attempt, mean 14.095 s, p95 31.406 s, estimated $0.008175. | Six catalogue misses retained. Both runs re-scored. See [analysis](evals/report.md). | Local |
+| 27 Dec 2026 | Phase 7 regression | Default pytest 87 passed in 770.37 s. Live languages and Chrome 4 passed in 123.83 s. Live Gemini checkout 1 passed in 41.69 s. Vitest 4 passed, Playwright 12 passed. Ruff, dependency check, frontend lint, type check and build passed. | Supplemental tests separate from 40 intents. Scan found no flags across 98 working files and 136 unique blobs in six local commits. Dataset and .env ignored. | Local |
+| 27 Dec 2026 | Phase 7 public | [Render evidence and walkthrough](evals/public-verification.md). Health, readiness, docs, UI, evaluator token, eight official SDK tools, authenticated SSE, invalid confirmation rejection, simulated checkout and cancellation, mobile and external edits passed. | Existing release only. Owner to verify SHA, deploy approved changes, retest, check idle startup, CPU, memory, quota and availability. No commit, push, deploy or submission. | HTTPS |
 
 Next update template:
 - Date/time IST:
@@ -408,13 +413,13 @@ Next update template:
 ## 10. Definition of done for submission
 
 - [ ] All mandatory M1–M6 work on live link, not only in development.
-- [ ] Exact /api/eval/token and /mcp, eight names and typed schemas tested by real remote MCP client.
-- [ ] No allergen, diet, confirmation, ownership or budget bypass in tested adversarial cases.
-- [ ] At least 25 supplied intents ran end-to-end and real metrics in README; target 40.
-- [ ] Public repo, actual commits, README, ARCHITECTURE, .env.example, AI usage log, safe test login.
-- [ ] Incognito and independent external client smoke passed.
+- [x] Exact /api/eval/token and /mcp, eight names and typed schemas tested by real remote MCP client.
+- [x] No allergen, diet, confirmation, ownership or budget bypass in tested adversarial cases.
+- [x] At least 25 supplied intents ran end-to-end and real metrics in README; target 40.
+- [x] Public repo, actual commits, README, ARCHITECTURE, .env.example, AI usage log, safe test login.
+- [x] Incognito and independent external client smoke passed.
 - [ ] Availability verified through 31 Jan plan; token/quotas/hosting monitored.
-- [ ] Submission summary in <=600 characters accurately describes only shipped work.
+- [x] Submission summary in <=600 characters accurately describes only shipped work.
 - [ ] Owner understands the code and is ready for 20-minute AI walkthrough.
 
-**Current implementation status:** Phase 6 local verification. Public verification and Phase 7 await owner review.
+**Current implementation status:** Phase 7 ready for owner review. See [evaluation](evals/report.md) and [release checks](evals/public-verification.md). No automatic release or submission.

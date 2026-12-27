@@ -140,10 +140,38 @@ def local_intent(text):
     return None
 
 
-def ranked(rows, phrase):
+def discovery_intent(x):
+    """Normalize category searches without granting permission to mutate."""
+    if x.action not in {"recommend", "order", "search"}:
+        return x
+    if x.dish and clean(x.dish) in {"dessert", "desserts", "sweets"}:
+        return x.model_copy(
+            update={
+                "dish": None,
+                "cuisine": x.cuisine or "Desserts",
+                "action": "recommend",
+            }
+        )
+    if not x.dish and any(
+        (
+            x.diet,
+            x.allergens,
+            x.max_total,
+            x.max_eta_minutes,
+            x.cuisine,
+            x.spice,
+            x.restaurant,
+        )
+    ):
+        return x.model_copy(update={"action": "recommend"})
+    return x
+
+
+def ranked(rows, phrase, budget=None, quantity=1):
     def key(row):
         name = clean(row["dish_name"])
         return (
+            budget is not None and row["price"] * quantity > budget,
             name != clean(phrase or ""),
             -row["rating"],
             -row["dish_rating"],
@@ -386,7 +414,7 @@ class Flow:
         return "plan"
 
     async def plan(self, t):
-        x = t.intent
+        x = t.intent = discovery_intent(t.intent)
         m = t.memory
         text = clean(t.message)
         try:
@@ -550,7 +578,7 @@ class Flow:
             ]
         if not rows:
             raise StopTurn("NO_MATCH")
-        m.candidates = ranked(rows, x.dish)[:5]
+        m.candidates = ranked(rows, x.dish, t.default_budget, args["quantity"])[:5]
         emit("candidates", items=m.candidates)
         if x.action in ("search", "recommend"):
             return tell(

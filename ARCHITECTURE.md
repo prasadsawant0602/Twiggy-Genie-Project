@@ -1,4 +1,108 @@
-# Backend architecture through Phase 4
+# Twiggy Genie architecture
+
+## Service topology
+
+```mermaid
+flowchart LR
+    UI[React browser] -->|HTTPS same origin| HTTP[FastAPI on Render]
+    Eval[Evaluation runner] -->|Bearer + HTTP| HTTP
+    Ext[External MCP client] -->|Streamable HTTP| MCP[Authenticated /mcp]
+    HTTP -->|/api/chat| Graph[LangGraph]
+    Graph -->|Redacted text| Model[Gemini structured extraction]
+    Graph -->|Official client on loopback| MCP
+    HTTP --> Commerce[Commerce and guardrails]
+    MCP --> Commerce
+    Commerce --> DB[(Neon PostgreSQL)]
+    HTTP --> DB
+    Commerce -->|Post-commit wake| Events[Owner notifications]
+    Events -->|/api/events state SSE| UI
+    DB -->|Authoritative snapshots| Events
+```
+
+## Data relationships
+
+```mermaid
+erDiagram
+    USERS ||--|| PROFILES : owns
+    USERS ||--o{ AUTH_TOKENS : authenticates
+    USERS ||--|| CARTS : owns
+    CARTS ||--o{ CART_ITEMS : contains
+    RESTAURANTS ||--o{ DISHES : offers
+    DISHES ||--o{ CART_ITEMS : references
+    USERS ||--o{ CONFIRMATIONS : requests
+    CARTS ||--o{ CONFIRMATIONS : versions
+    CONFIRMATIONS ||--o| ORDERS : authorizes
+    USERS ||--o{ ORDERS : owns
+    ORDERS ||--|{ ORDER_ITEMS : snapshots
+    DISHES ||--o{ ORDER_ITEMS : identifies
+    ORDERS ||--|{ ORDER_STATUS_EVENTS : tracks
+    USERS ||--o{ CONVERSATIONS : owns
+    CONVERSATIONS ||--o{ CHAT_TURNS : records
+    USERS ||--o{ CHAT_TURNS : scopes
+```
+
+## Request sequence
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant API
+    participant Graph
+    participant Gemini
+    participant MCP
+    participant DB
+    Browser->>API: POST /api/chat with bearer and message UUID
+    API->>DB: Check owner and reserve idempotent turn
+    API-->>Browser: conversation SSE
+    API->>Graph: Load conversation state
+    Graph->>MCP: view_cart
+    opt New natural language intent
+        Graph->>Gemini: Redacted text and schema
+        Gemini-->>Graph: Typed fields and usage
+    end
+    Graph->>MCP: Search, verify menu or edit cart
+    MCP->>DB: Check ownership, constraints and versions
+    Graph-->>Browser: Tool events and user-facing result via API
+    API->>DB: Persist sanitized turn and sealed pending state
+    API-->>Browser: completion SSE
+```
+
+## Checkout sequence
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Genie
+    participant MCP
+    participant DB
+    Genie->>MCP: preview_order(expected_version)
+    MCP->>DB: Lock profile and cart, validate and bind quote
+    MCP-->>Genie: Expiring challenge
+    Genie-->>User: Show quote without secret
+    User->>Genie: Explicit approval
+    Genie->>MCP: place_order(first challenge)
+    MCP->>DB: Lock, revalidate, check expiry and consumption
+    alt Changed cart or expired challenge
+        MCP-->>Genie: Reject and request fresh preview
+    else Valid quote
+        opt Above INR 2000
+            MCP-->>Genie: New distinct second challenge
+            Genie-->>User: Ask again
+            User->>Genie: Second explicit approval
+            Genie->>MCP: place_order(second challenge)
+            MCP->>DB: Repeat all checks
+        end
+        MCP->>DB: Consume once, create order and events, clear cart atomically
+        MCP-->>Genie: Receipt
+        Genie-->>User: Simulated order status
+    end
+```
+
+## Operational trade-offs
+
+For N eligible rows with restaurant menu sizes m, the pair planner enumerates sum(m × (m − 1) / 2) pairs. It sorts each menu by ID and stores feasible pairs, yielding O(N²) worst-case time and memory within the page limit. Keeping the best candidate for each comparison would reduce memory for larger catalogues. More than 500 eligible rows require revisiting pagination. Preference signals never grant permission to relax constraints.
+
+One process owns notification listeners and request counters. Horizontal scaling would need shared rate limiting and a committed event outbox or equivalent broker with per-owner cursors. A production release would also need managed secret rotation, account lifecycle controls, request tracing retention limits, infrastructure alerts and load tests across pooled connections. Current simulations do not implement dispatch or payment.
 
 FastAPI routes in backend/app/auth.py validate Pydantic requests and share a synchronous SQLAlchemy session per request. The database module resolves the project root from its own path, normalizes PostgreSQL URLs to psycopg 3 and preserves stronger TLS settings. Disabling automatic prepared statements supports transaction pooling. Alembic owns schema creation. API startup never runs migrations or imports.
 
@@ -69,6 +173,9 @@ flowchart TD
   Intent --> Plan{Validate and merge constraints}
   Plan -->|ambiguous| Ask[Ask one question]
   Plan -->|discovery| Search[search_restaurants and stable ranking]
+  Plan -->|meal pair| Combo[Bounded search and pair comparison]
+  Combo --> Stop
+  Decide -->|chosen pair with matching versions| Edit
   Search -->|show choices| Stop
   Search -->|specific selection| Menu[Verify get_menu]
   Menu --> Edit[Versioned add_to_cart]
@@ -102,7 +209,7 @@ The graph checks the fresh MCP cart and the profile and cart versions before acc
 
 Each tool invocation goes over loopback Streamable HTTP with the current request bearer. The destination is fixed to 127.0.0.1 and a validated server-configured port. Environment proxies and redirects are disabled. Production must run the API and MCP together and allow that loopback Host. One structured Gemini extraction is permitted per turn with a single provider attempt, an 18-second provider timeout and 22-second outer limit. A turn permits nine tools, 25 seconds per invocation and one recovery attempt. Tools use the existing checkout and status services. No model output can select a transport, price, approval ID or user.
 
-Discovery ranks up to 100 eligible rows, preferring exact dish names, then restaurant and dish ratings, lower ETA, lower price and stable IDs. Mild maps to spice 0?2, spicy to 4?5 and lower spice to strictly below the current line. The graph verifies a selected row against the current menu. Unavailable exact names can yield explicitly labeled alternatives. No automatic alternative order is placed. This search covers a bounded candidate set. Quantity edits target a unique line. Swaps replace the entire basket once through add_to_cart with expected_version. A user-approved budget revision must match the old cap when one exists. Ordinary quantity or substitution edits cannot relax the hard cap. Profile diet, allergies and ETA are still enforced by commerce.
+Discovery ranks up to 100 eligible rows, preferring options affordable at the requested quantity, then exact dish names, then restaurant and dish ratings, lower ETA, lower price and stable IDs. Mild maps to spice 0–2, spicy to 4–5 and lower spice to strictly below the current line. The graph verifies a selected row against the current menu. Unavailable exact names can yield explicitly labeled alternatives. No automatic alternative order is placed. This search covers a bounded candidate set. Quantity edits target a unique line. Swaps replace the entire basket once through add_to_cart with expected_version. A user-approved budget revision must match the old cap when one exists. Ordinary quantity or substitution edits cannot relax the hard cap. Profile diet, allergies and ETA are still enforced by commerce.
 
 Event-level streaming uses LangGraph custom events and FastAPI StreamingResponse. Durations measure actual client-side waits. Token counts come from provider usage metadata. Cost remains null without verified pricing. There is no token-by-token generation, background delivery or client-side authorization logic.
 

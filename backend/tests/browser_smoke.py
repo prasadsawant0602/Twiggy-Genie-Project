@@ -1,4 +1,5 @@
 """Opt-in browser test with a real isolated catalogue and provider."""
+
 import logging
 import shutil
 import subprocess

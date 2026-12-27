@@ -34,6 +34,9 @@ SYSTEM = """Understand English, Hindi and Hinglish (e.g. bina moongfali means ex
 SYSTEM += """ For search and recommendation only, transliterate Hindi dish and cuisine names into English catalogue spelling (डोसा = dosa). For explicit orders keep exact names. If an explicit order uses Devanagari names, use search with transliteration to let the user choose the exact result."""
 
 
+SYSTEM += """ A meal request with dietary, allergy, cuisine, spice, price or delivery filters is actionable discovery even without a named dish. Use recommend and extract every filter. Meal occasions and generic words like food are not dish names. Use cuisine for a menu category (for example Desserts or South Indian). If the request has no concrete preference or meal context ask for clarification. A quantity such as 'for three' means three units."""
+
+
 def redact(text):
     text = re.sub(
         r"(?i)(?:bearer\s+\S+|(?<![a-z0-9_-])[a-zA-Z0-9_-]{39,}(?![a-z0-9_-])|\S+://\S+|\S+@\S+|\b\d{9,}\b)",

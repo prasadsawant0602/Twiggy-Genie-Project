@@ -1,5 +1,9 @@
 import { chromium, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
+const deployed = process.argv[2] === "--render";
+const base = deployed
+  ? "https://twiggy-genie-okl7.onrender.com"
+  : "http://127.0.0.1:" + Number(process.argv[2]);
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   const p = await browser.newPage({ viewport: { width: 1366, height: 850 } });
@@ -10,10 +14,14 @@ try {
   });
   const button = (name) => p.getByRole("button", { name, exact: true });
   const snap = (name) =>
-    p.screenshot({ path: "../docs/screenshots/" + name + ".png" });
+    p.screenshot({
+      path:
+        "../docs/screenshots/" + (deployed ? "render-" : "") + name + ".png",
+    });
   const email = randomUUID() + "@example.org",
     password = randomUUID();
-  await p.goto("http://127.0.0.1:" + Number(process.argv[2]) + "/workspace");
+  await p.goto(base + "/workspace", { timeout: 120000 });
+  if (new URL(p.url()).origin !== base) throw Error("Unexpected origin");
   await p.evaluate(() => document.fonts.ready);
   await snap("login");
   await button("Create account").click();
@@ -75,51 +83,45 @@ try {
   });
   // A second HTTP client calls the existing stateless MCP endpoint directly.
   const session = await p.evaluate(() => sessionStorage.getItem("session"));
-  const response = await fetch(
-    "http://127.0.0.1:" + Number(process.argv[2]) + "/mcp",
-    {
-      method: "POST",
-      redirect: "error",
-      headers: {
-        Authorization: "Bearer " + session,
-        Accept: "application/json, text/event-stream",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "tools/call",
-        params: { name: "view_cart", arguments: {} },
-      }),
+  const response = await fetch(base + "/mcp", {
+    method: "POST",
+    redirect: "error",
+    headers: {
+      Authorization: "Bearer " + session,
+      Accept: "application/json, text/event-stream",
+      "Content-Type": "application/json",
     },
-  );
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "view_cart", arguments: {} },
+    }),
+  });
   const cart = (await response.json()).result.structuredContent;
   expect(cart.items).toHaveLength(2);
-  const external = await fetch(
-    "http://127.0.0.1:" + Number(process.argv[2]) + "/mcp",
-    {
-      method: "POST",
-      redirect: "error",
-      headers: {
-        Authorization: "Bearer " + session,
-        Accept: "application/json, text/event-stream",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 2,
-        method: "tools/call",
-        params: {
-          name: "add_to_cart",
-          arguments: {
-            operation: "remove",
-            dish_id: cart.items[0].dish_id,
-            expected_version: cart.cart_version,
-          },
-        },
-      }),
+  const external = await fetch(base + "/mcp", {
+    method: "POST",
+    redirect: "error",
+    headers: {
+      Authorization: "Bearer " + session,
+      Accept: "application/json, text/event-stream",
+      "Content-Type": "application/json",
     },
-  );
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 2,
+      method: "tools/call",
+      params: {
+        name: "add_to_cart",
+        arguments: {
+          operation: "remove",
+          dish_id: cart.items[0].dish_id,
+          expected_version: cart.cart_version,
+        },
+      },
+    }),
+  });
   expect((await external.json()).result.isError).toBe(false);
   await button("Request fresh preview").waitFor({ timeout: 30000 });
   await expect(button("Confirm order")).toHaveCount(0);

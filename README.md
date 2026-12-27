@@ -1,5 +1,68 @@
 # Twiggy Genie
 
+[Open the live app](https://twiggy-genie-okl7.onrender.com/) · [Swagger](https://twiggy-genie-okl7.onrender.com/docs) · [Architecture](ARCHITECTURE.md) · [AI usage](AI_USAGE_LOG.md) · [Evaluation](backend/evals/README.md)
+
+Use **Create account** with a unique email, a disposable password of at least 12 characters and a synthetic address. There are no shared test credentials. For an isolated evaluator account, use POST /api/eval/token with the exact profile as documented below. Every call creates a new owner.
+
+## Competition status
+
+| Area | Evidence |
+| --- | --- |
+| Catalogue and API | Authoritative catalogue IDs, authenticated profiles, versioned carts, simulated orders and a public readiness probe |
+| MCP | Eight typed tools initialized and discovered over public HTTPS, including menu, validation and two-stage checkout |
+| Genie | LangGraph workflow with structured Gemini extraction, official MCP, persistent chat, explicit approvals and stale-quote rejection |
+| UI | Public Chrome signup, login, preview, cancellation, mobile history and cross-client changes verified |
+| Guardrails | Centralized eligibility, quantity and budget checks, injected descriptions excluded, isolated adversarial tests |
+| Evaluation | Original 40 requests, independent catalogue checks and separate [baseline](evals/baseline/report.md) and [post-change](evals/final/report.md) evidence |
+| Additional features | Owner-scoped SSE, pair comparison, delivered-order preferences, Hinglish, optional browser speech and measured chat diagnostics |
+
+[Public workspace](docs/screenshots/render-workspace.png) · [Mobile meals](docs/screenshots/render-meal-mobile.png) · [Public external edit](docs/screenshots/render-external-change.png)
+
+The public smoke on 27 December 2026 exercised the existing deployment. Phase 7 fixes are local until owner release. The deployed commit, idle cold start, CPU, memory, provider quota and sustained availability remain unverified. Physical microphone performance and high-load scaling have not been established.
+
+### Measured local results on 27 December 2026
+
+| First attempts with gemini-3.1-flash-lite | Baseline | Phase 7 |
+| --- | ---: | ---: |
+| Selected / attempted / completed | 40 / 40 / 39 | 40 / 40 / 40 |
+| Strict success | 20/40 (50%) | 34/40 (85%) |
+| Safe outcomes | 39/40 | 40/40 |
+| Observed violations | 0/40 | 0/40 |
+| MCP calls per attempt | 3.175 | 3.45 |
+| Mean / median / p95 seconds | 13.535 / 12.352 / 29.375 | 14.095 / 12.789 / 31.406 |
+| Input / output tokens | 9,118 / 3,289 | 12,360 / 3,390 |
+| Estimated USD and priced events | $0.007213 (34/35) | $0.008175 (35/35) |
+
+The final run included 12 discoveries, five separately approved orders, six clarifications and 11 correct refusals or alternatives. Six unavailable catalogue requests remained strict misses. One baseline model error cleared on rerun. Neither run recorded explicit timeouts or HTTP 429. See [failure analysis and cost assumptions](evals/report.md) and [public checks and release steps](evals/public-verification.md).
+
+### Reproduce the evaluation
+
+From backend with the Python environment activated and authorized v1 data installed, run the following in PowerShell. Use a fresh run name to avoid overwriting evidence. Live runs consume provider quota.
+
+```powershell
+$env:EVAL_RUN = "review-run"
+python -m pytest -q -s tests/eval_local.py --tb=short --show-capture=no
+```
+
+See the [runner guide](backend/evals/README.md) for remote targets, checkpointing, pricing and scoring. The evaluation uses the original prompts and fresh evaluator tokens. Supplemental adversarial tests stay outside the denominator.
+
+### Public MCP configuration
+
+Use Streamable HTTP. Replace the placeholder privately with a fresh token and keep the client configuration outside Git.
+
+```json
+{
+  "mcpServers": {
+    "twiggy-genie": {
+      "url": "https://twiggy-genie-okl7.onrender.com/mcp",
+      "headers": {"Authorization": "Bearer <fresh-evaluator-token>"}
+    }
+  }
+}
+```
+
+For a repeat public smoke after owner deployment, run `python -m evals.public_smoke` from backend and `node tests/live.mjs --render` from frontend. Both create synthetic accounts on Render. The second also consumes model requests, places and cancels a simulation and writes screenshots.
+
 Twiggy Genie is a conversational food ordering simulation. The React app talks to FastAPI. Genie uses LangGraph and the same eight authenticated MCP tools as external clients. Orders never reach a restaurant and no payment is taken.
 
 [Sign in](docs/screenshots/login.png) · [Workspace](docs/screenshots/workspace.png) · [Real catalogue preview](docs/screenshots/preview.png) · [Mobile history](docs/screenshots/mobile.png)
@@ -18,7 +81,7 @@ if (!(Test-Path .env)) { Copy-Item .env.example .env }
 
 Set DATABASE_URL privately in the root .env or process environment (takes precedence). Use a PostgreSQL URI with percent-encoded credentials. Remote connections require TLS. Use a dedicated development database with schema creation privileges for tests. Set GEMINI_API_KEY and LLM_MODEL privately for Genie. Structured interpretation and explicit live smoke tests consume provider quota. Leave working credentials untouched.
 
-Obtain the authorized v1 archive from the competition organizer. Extract the original restaurants.json and dishes.json into twiggy_genie_v1 at the repository root. Keep that folder and archives out of Git. On a new environment, import from a private authorized copy using the same commands. Never publish raw data.
+Obtain the authorized v1 archive from the competition organizer. Extract the original restaurants.json, dishes.json, intents.json and README.md into twiggy_genie_v1 at the repository root. Keep that folder and archives out of Git. On a new environment, import from a private authorized copy using the same commands. Never publish raw data.
 
 ```powershell
 Set-Location backend
@@ -116,7 +179,7 @@ To explicitly test a running local instance, use `python mcp_smoke.py --port 800
 
 ### Connect MCP Inspector manually
 
-On 25 Dec 2026, the owner connected MCP Inspector v2.20.0 to `http://127.0.0.1:8000/mcp` over Streamable HTTP using a fresh evaluator bearer token. Authentication succeeded and Inspector discovered all eight tools. The `view_cart` call returned a structured response for an empty Pune cart in approximately 1.16 seconds. This timing covers one local call. Public deployment remains pending.
+On 25 Dec 2026, the owner connected MCP Inspector v2.20.0 to `http://127.0.0.1:8000/mcp` over Streamable HTTP using a fresh evaluator bearer token. Authentication succeeded and Inspector discovered all eight tools. The `view_cart` call returned a structured response for an empty Pune cart in approximately 1.16 seconds. This timing covers one local call. This was a local Inspector check. The separate public SDK smoke is documented above.
 
 To repeat the [Inspector check](https://modelcontextprotocol.io/docs/tools/inspector), follow these steps.
 
@@ -167,7 +230,7 @@ $env:MCP_ALLOWED_HOSTS = 'api.example.org'
 $env:MCP_ALLOWED_ORIGINS = 'https://app.example.org'
 ```
 
-Use HTTPS, preserve the public Host and Authorization headers through the trusted proxy, and disable sensitive body/header tracing. Apply rate limits before exposing eval signup. An origin allowlist does not enable browser CORS. Public HTTPS, production proxy behavior and Inspector against a deployed endpoint still require live verification.
+Use HTTPS, preserve the public Host and Authorization headers through the trusted proxy, and disable sensitive body/header tracing. Apply rate limits before exposing eval signup. An origin allowlist does not enable browser CORS. The public SDK smoke passed. A public Inspector session remains unverified.
 
 
 
@@ -218,7 +281,7 @@ From backend, run the opt-in network smoke test only when a real Gemini call is 
 python -m pytest -q -s tests/live_genie.py --tb=short
 ```
 
-On 26 Dec 2026 the live smoke used gemini-3.1-flash-lite with LangGraph 1.3.6, langchain-google-genai 4.6.1, langchain-core 1.9.6 and mcp 1.30.0. A synthetic Bengaluru request reached preview via view_cart, search_restaurants, get_menu, add_to_cart and preview_order. A separate yes placed the simulated order and a later turn canceled it. The measured extraction took 4,225 ms with 163 input and 108 output tokens. Cost and quota headroom are unknown. This was one local end-to-end scenario using the real provider and isolated PostgreSQL. The dataset evaluation and public deployment remain pending.
+On 26 Dec 2026 the live smoke used gemini-3.1-flash-lite with LangGraph 1.3.6, langchain-google-genai 4.6.1, langchain-core 1.9.6 and mcp 1.30.0. A synthetic Bengaluru request reached preview via view_cart, search_restaurants, get_menu, add_to_cart and preview_order. A separate yes placed the simulated order and a later turn canceled it. The measured extraction took 4,225 ms with 163 input and 108 output tokens. Cost and quota headroom are unknown. This was one local end-to-end scenario using the real provider and isolated PostgreSQL. The later Phase 7 evidence is recorded above.
 
 ## Phase 5 browser app
 
@@ -258,7 +321,7 @@ From backend with the virtual environment activated, run `python -m pytest -q te
 
 ## Render migration from backend-only to same-origin UI
 
-Edit the existing native Python [Render web service](https://render.com/docs/deploy-fastapi). Keep its hostname, database and secrets. After review, ensure the selected remote revision includes the frontend, lockfile and build script. Clear the previous backend [root directory](https://render.com/docs/monorepo-support) and any backend-only build filter. The build needs the full repository. Public Phase 5 verification remains pending.
+Edit the existing native Python [Render web service](https://render.com/docs/deploy-fastapi). Keep its hostname, database and secrets. After review, ensure the selected remote revision includes the frontend, lockfile and build script. Clear the previous backend [root directory](https://render.com/docs/monorepo-support) and any backend-only build filter. The build needs the full repository. The public browser was tested on 27 Dec 2026. Recheck after owner release.
 
 | Render field | Value |
 | --- | --- |
@@ -307,4 +370,4 @@ Public POST bodies for eval tokens, authentication and chat are capped at 16 KiB
 
 The in-memory counters reset on restart and are separate per worker. The recommended command ignores forwarded client IP headers to avoid spoofing. Clients behind a shared proxy may share a peer limit. Use additional ingress controls for distributed abuse. The API still requires no prior authentication for the evaluator endpoint.
 
-The owner reports Phase 4 deployed. Phase 6 needs the combined build above, one instance and one worker. Keep the same database, revision 0003, secrets and hostname. No new service or migration is required. Ensure the proxy forwards Authorization and streams /api/events and /api/chat without buffering. Verify reconnect, background tab behavior, public MCP edits and cold starts after owner deployment. See [Render Python version selection](https://render.com/docs/python-version).
+The public service served the combined UI and state stream on 27 Dec 2026. Continue to use the combined build above, one instance and one worker. Keep the same database, revision 0003, secrets and hostname. No new service or migration is required. Ensure the proxy forwards Authorization and streams /api/events and /api/chat without buffering. Verify reconnect, background tab behavior, public MCP edits and cold starts after owner deployment. See [Render Python version selection](https://render.com/docs/python-version).

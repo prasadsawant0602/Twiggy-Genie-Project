@@ -50,3 +50,9 @@ Live model checks used synthetic Hindi and Hinglish text. The first Hindi result
 The first mobile comparison highlighted two desserts. We added a transparent name-based variety penalty and a regression check. Adding chat diagnostics made two Playwright selectors ambiguous. Scoping assertions to the article and cart fixed the checks. The final Chrome run passed 12 controlled tests. The live smoke passed in 81.58 seconds with no browser errors. Its second HTTP client removed the ₹286 Medu Vada from a ₹629 preview. The browser reflected ₹343 and requested a fresh preview. Screenshots use synthetic user data and real local catalogue results.
 
 No new service, migration, credentials, deployment, commit or push. Competition-wide evaluation remains separate.
+
+## 27 December 2026 · Phase 7
+
+Codex implemented an HTTP evaluation harness, an independent catalogue scorer, regression cases, public smoke checks, screenshots and documentation. It ran all 40 supplied requests twice with actual chat and MCP on isolated schemas. Gemini handled extraction where the graph called for it. Deterministic checks and documented human-review caveats govern the labels. The baseline informed changes to clarification, category handling and quantity-aware ranking. See [measurements](evals/report.md) for all misses, provider uncertainty and extra latency.
+
+Codex also exercised the existing Render service with synthetic accounts, the official MCP SDK and Chrome. Simulated orders were canceled. The public build predates these local fixes. No dashboard or quota verification, release, Git commit, push or submission was performed. The owner retains review and release responsibility.
